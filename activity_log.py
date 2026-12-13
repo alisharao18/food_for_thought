@@ -299,8 +299,14 @@ class _ReviewStore:
 
 
 @st.cache_resource
-def get_review_store():
+def _review_store_v2():
+    # Versioned name: a running app keeps cached objects across code updates, so a new name
+    # guarantees the updated review store (with the "verified" column) is created after a redeploy.
     return _ReviewStore()
+
+
+def get_review_store():
+    return _review_store_v2()
 
 
 def save_review(nickname, dish_id, stars, text, verified=False):
