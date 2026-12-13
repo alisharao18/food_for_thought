@@ -1473,14 +1473,21 @@ def render_demo_map(centre):
                         st.rerun()
 
 
+PLACES_PAGE = 8
+
+
+def distance_m(a, b):
+    """Straight-line distance in metres between two (lat, lon) points."""
+    import math
+    lat1, lon1, lat2, lon2 = map(math.radians, (*a, *b))
+    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    return 6371000 * 2 * math.asin(math.sqrt(h))
+
+
 def page_map():
     topbar()
     navbar()
-    st.markdown("<div class='hero-kicker'>EXPLORE / CAMPUS FOOD MAP</div>"
-                "<div class='hero-title'>Good food.<br><em>Closer than you think.</em></div>"
-                "<div class='hero-copy'>Find real food places mapped around your campus, then open Google Maps for turn-by-turn directions.</div>",
-                unsafe_allow_html=True)
-    page_intro("CAMPUS FOOD MAP", "Real nearby places are sourced from OpenStreetMap community data. Google Maps opens for navigation.")
+    page_intro("Food map", "Real food places around your campus. Tap a place for directions in Google Maps.")
 
     if S.college == "Other":
         st.warning("Choose one of the supported campuses in Change Campus to search nearby places.")
@@ -1489,7 +1496,8 @@ def page_map():
     centre = CAMPUS_MAP_CENTRES.get(S.college, CAMPUS_MAP_CENTRES["NMIMS MPSTME (Vile Parle)"])
     f1, f2 = st.columns([1, 1])
     radius = f1.selectbox("Search radius", [500, 1000, 1500, 2000, 3000], index=3,
-                          format_func=lambda x: f"Within {x/1000:g} km", key="map_radius_real")
+                          format_func=lambda x: f"Within {x/1000:g} km", key="map_radius_real",
+                          on_change=lambda: S.update(map_show=PLACES_PAGE))
     map_style = f2.selectbox("Map style", ["Light", "Dark"], index=0 if S.theme == "light" else 1,
                              key=f"map_style_real_{S.theme}")
     st.caption("Campus centre is an approximate reference point. Restaurant listings depend on OpenStreetMap coverage and may be incomplete or outdated.")
@@ -1501,8 +1509,12 @@ def page_map():
         st.warning("Live nearby-place data could not be loaded right now. Check your internet connection and try again. The demo restaurant list is still available below, but its pins are illustrative—not real addresses.")
     else:
         st.markdown(f"<span class='chip g'>LIVE OSM RESULTS</span> <span class='sub'>{len(real_places)} named places found · refreshes every 15 minutes</span>", unsafe_allow_html=True)
-        map_tiles = "CartoDB positron" if map_style == "Light" else "CartoDB dark_matter"
-        map_obj = folium.Map(location=centre, zoom_start=16, tiles=map_tiles, control_scale=True)
+        # OpenStreetMap tiles need no API key (CARTO tiles now show an "API KEY REQUIRED" watermark).
+        # Dark style = the same tiles with a CSS invert filter, like the demo map.
+        map_obj = folium.Map(location=centre, zoom_start=16, tiles="OpenStreetMap", control_scale=True)
+        if map_style == "Dark":
+            map_obj.get_root().header.add_child(folium.Element(
+                "<style>.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) saturate(.6);}</style>"))
         folium.Circle(location=centre, radius=radius, color="#fc8019", weight=2,
                       fill=True, fill_opacity=.035, tooltip=f"{radius} m search radius").add_to(map_obj)
         folium.Marker(location=centre, tooltip="Selected campus",
@@ -1522,20 +1534,36 @@ def page_map():
                       returned_objects=["last_object_clicked_popup"])
         with list_right:
             st.markdown("### Nearby places")
-            st.caption("Select Directions to navigate in Google Maps.")
-            for i, place in enumerate(real_places):
+            name_filter = st.text_input("Search places", placeholder="e.g. pizza, café, dosa", key="map_place_filter",
+                                        label_visibility="collapsed")
+            for place in real_places:
+                place["dist_m"] = distance_m(centre, (place["lat"], place["lon"]))
+            listed = sorted(real_places, key=lambda p: p["dist_m"])
+            if name_filter.strip():
+                q = name_filter.strip().lower()
+                listed = [p for p in listed if q in f"{p['name']} {p['kind']} {p['cuisine']}".lower()]
+            shown = S.get("map_show", PLACES_PAGE)
+            st.caption(f"Closest first · showing {min(shown, len(listed))} of {len(listed)}")
+            for i, place in enumerate(listed[:shown]):
                 with st.container(border=True):
-                    st.markdown(f"**{html.escape(place['name'])}**")
-                    st.caption(place["kind"] + (f" · {place['cuisine']}" if place["cuisine"] else ""))
-                    if place["opening_hours"]:
-                        st.caption(f"Listed hours: {place['opening_hours']}")
-                    if place["website"]:
-                        st.markdown(f"[Website ↗]({place['website']})")
-                    st.link_button("Directions in Google Maps ↗", google_maps_url(place), width="stretch",
+                    st.markdown(f"**{html.escape(place['name'])}** <span class='small'>· {place['dist_m'] / 1000:.1f} km</span>",
+                                unsafe_allow_html=True)
+                    st.caption(place["kind"] + (f" · {place['cuisine']}" if place["cuisine"] else "")
+                               + (f" · {place['opening_hours']}" if place["opening_hours"] else ""))
+                    st.link_button("Directions ↗", google_maps_url(place), width="stretch",
                                    key=f"real_place_directions_{i}")
+            if shown < len(listed):
+                if st.button(f"Show more ({len(listed) - shown} left)", key="map_show_more"):
+                    S.map_show = shown + PLACES_PAGE
+                    al.log("map_show_more", str(S.map_show))
+                    st.rerun()
         st.caption("Source: OpenStreetMap contributors. Listings are community-maintained; verify hours and availability with the venue.")
 
-    render_demo_map(centre)
+    if real_places:
+        with st.expander("🍽️ Sample menus & student prices (demo data)"):
+            render_demo_map(centre)
+    else:
+        render_demo_map(centre)
 
 
 def page_feedback():
