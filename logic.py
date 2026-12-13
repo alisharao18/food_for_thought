@@ -320,6 +320,44 @@ def group_order_totals(items, order_type: str, dt: datetime, slot=None):
     return totals
 
 
+def window_routes(dish_id: str, portion: str, dt: datetime, from_dt: datetime, to_dt: datetime, routes=None):
+    """Routes that can have the dish ready inside [from_dt, to_dt].
+
+    Pickup / dine in / delivery can be scheduled: if the food would be ready before the window opens,
+    the order is placed later so it is ready at the window start (the restaurant must be open then).
+    Campus Drop uses the first slot that falls inside the window. Each returned route has `ready_at`.
+    """
+    d = DISHES[dish_id]
+    r = RESTAURANTS[d["rest"]]
+    routes = routes or routes_for(dish_id, portion, dt)
+    out = []
+    for rt in routes:
+        if rt["key"] == "campus_drop":
+            if not r["campus_drop"]:
+                continue
+            for label, slot in upcoming_slots(dt, d["prep"], 12):
+                if from_dt <= slot <= to_dt and is_open(r, slot - timedelta(minutes=20)):
+                    drop = next(x for x in routes_for(dish_id, portion, dt, slot_choice=slot_text(label, slot, dt))
+                                if x["key"] == "campus_drop")
+                    if drop["available"] and drop["slot"] and drop["slot"][1] == slot:
+                        out.append(dict(drop, ready_at=slot, scheduled=True))
+                        break
+            continue
+        ready = dt + timedelta(minutes=rt["eta"])
+        chosen, scheduled = rt, False
+        if ready < from_dt:
+            order_at = from_dt - timedelta(minutes=rt["eta"])
+            later = next(x for x in routes_for(dish_id, portion, order_at) if x["key"] == rt["key"])
+            if not later["available"]:
+                continue
+            chosen, ready, scheduled = later, order_at + timedelta(minutes=later["eta"]), True
+        elif not rt["available"]:
+            continue
+        if from_dt <= ready <= to_dt:
+            out.append(dict(chosen, ready_at=ready, scheduled=scheduled))
+    return out
+
+
 # ---------------- Structured search ----------------
 def search(filters: dict, dt: datetime, only_in_budget: bool = False):
     budget = filters.get("budget")
@@ -336,16 +374,7 @@ def search(filters: dict, dt: datetime, only_in_budget: bool = False):
             continue
         for portion in (["Half", "Full"] if d.get("half") else ["Full"]):
             routes = routes_for(did, portion, dt)
-            qualifying = []
-            for rt in routes:
-                if not rt["available"]:
-                    continue
-                if rt["key"] == "campus_drop" and rt["slot"] is not None:
-                    ready = rt["slot"][1]
-                else:
-                    ready = dt + timedelta(minutes=rt["eta"])
-                if from_dt <= ready <= to_dt:
-                    qualifying.append(rt)
+            qualifying = window_routes(did, portion, dt, from_dt, to_dt, routes)
             if not qualifying:
                 continue
             best = min(qualifying, key=lambda x: x["total"])

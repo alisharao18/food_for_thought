@@ -30,7 +30,8 @@ def init_state():
              drop_point=COLLEGE_DROP_POINTS["NMIMS MPSTME (Vile Parle)"][1], demo_hour=None,
              only_in_budget=False, group=None, last_saved=0, feedback_done=False, feedback_required=False,
              feedback_form_open=False, search_filters=None, walkthrough_completed=False,
-             walkthrough_step=0, walkthrough_return="home", search_mode="solo", search_people=2, theme="dark")
+             walkthrough_step=0, walkthrough_return="home", search_mode="solo", search_people=2, theme="dark",
+             last_order=None)
     for k, v in d.items():
         st.session_state.setdefault(k, v)
 
@@ -397,15 +398,18 @@ def page_home():
         budget = st.number_input("Budget per person (₹)", min_value=30, value=150, step=10,
                                  help="This amount filters this search only; it does not change your monthly budget.")
         c1, c2 = st.columns(2)
-        from_time = c1.time_input("Food by · From", value=None,
+        start = now() + timedelta(minutes=15)
+        start = start.replace(minute=start.minute - start.minute % 5, second=0, microsecond=0)
+        end = min(start + timedelta(hours=2), start.replace(hour=23, minute=55))
+        from_time = c1.time_input("Food by · From", value=start.time(), step=300,
                                   help="Earliest time you can collect or receive the food.")
-        to_time = c2.time_input("Food by · To", value=None,
+        to_time = c2.time_input("Food by · To", value=end.time() if end > start else None, step=300,
                                 help="Latest time you can collect or receive the food.")
         c3, c4 = st.columns(2)
         people = (c3.number_input("Number of people", min_value=2, max_value=12, step=1, key="search_people",
                                   help="Include yourself when entering the group size.")
                   if S.search_mode == "friends" else 1)
-        distance = c4.selectbox("Distance from campus", [0.5, 1.0, 2.0],
+        distance = c4.selectbox("Distance from campus", [0.5, 1.0, 2.0], index=2,
                                 format_func=lambda km: f"{km:g} km",
                                 help="Show restaurants within this distance of campus.")
         veg_only = st.checkbox("Veg only", help="Limit search results to vegetarian dishes.")
@@ -494,7 +498,12 @@ def result_card(r, prefix, show_budget=True, monthly_overage=None):
         if monthly_overage is not None:
             monthly = (f"<span class='chip r'>Would put you {rupees(monthly_overage)} over monthly budget</span>"
                        if monthly_overage > 0 else "<span class='chip g'>Within monthly budget</span>")
-        eta = f"ready in {b['eta']} min" if b["key"] != "campus_drop" else b["note"].replace("Batched to your drop point at ", "")
+        if b["key"] == "campus_drop":
+            eta = b["note"].replace("Batched to your drop point at ", "")
+        elif b.get("scheduled"):
+            eta = f"ready at {clock_text(b['ready_at'])}"
+        else:
+            eta = f"ready in {b['eta']} min"
         st.markdown(f"<span class='price'>{rupees(b['total'])}</span> <span class='small'>all-in</span> {over} {monthly}<br>"
                     f"<span class='sub'>{b['icon']} Cheapest: <b>{b['label']}</b> · {eta}</span><br>"
                     + (f"<span class='save'>Saves {rupees(saved)} vs regular delivery</span>" if saved > 0 else ""),
@@ -505,6 +514,7 @@ def result_card(r, prefix, show_budget=True, monthly_overage=None):
                   help="Compare portions and ways to get this dish.")
         c2.button("Add", key=f"{prefix}_add_{r['dish_id']}", type="secondary", on_click=add_to_cart,
                   args=(r["dish_id"], r["portion"], b["key"], slot_text(*b["slot"], now()) if b.get("slot") else ""),
+                  kwargs=dict(ready_at=b.get("ready_at") if b.get("scheduled") and b["key"] != "campus_drop" else None),
                   help="Add this dish and its recommended route to your cart.")
 
 
@@ -528,14 +538,25 @@ def open_dish(did, portion):
     go("dish")
 
 
-def add_to_cart(did, portion, route_key, slot_label="", member="You"):
-    routes = routes_for(did, portion, now(), slot_choice=slot_label or None)
+def add_to_cart(did, portion, route_key, slot_label="", member="You", ready_at=None):
+    """ready_at: for a pickup / dine in / delivery scheduled for later (from a time-window search)."""
+    order_at = now()
+    if ready_at is not None:
+        base_route = next(x for x in routes_for(did, portion, order_at) if x["key"] == route_key)
+        order_at = max(order_at, ready_at - timedelta(minutes=base_route["eta"]))
+    routes = routes_for(did, portion, order_at, slot_choice=slot_label or None)
     rt = next(x for x in routes if x["key"] == route_key)
     if not rt["available"]:
-        st.toast(f"{rt['label']} isn't available right now")
+        st.toast(f"{rt['label']} isn't available at that time")
         return
     regular = next(route for route in routes if route["key"] == "regular")
-    item = dict(dish_id=did, portion=portion, route=route_key, slot=slot_text(*rt["slot"], now()) if rt["slot"] else "",
+    if rt["slot"]:
+        slot_label = slot_text(*rt["slot"], now())
+    elif ready_at is not None:
+        slot_label = f"Scheduled · ready at {clock_text(ready_at)}"
+    else:
+        slot_label = ""
+    item = dict(dish_id=did, portion=portion, route=route_key, slot=slot_label,
                 quantity=1, food=rt["food"], delivery=rt["delivery"], platform=rt["platform"],
                 packaging=rt["packaging"], tax=rt["tax"], regular_food=regular["food"],
                 regular_delivery=regular["delivery"], regular_platform=regular["platform"],
@@ -783,11 +804,15 @@ def continue_after_order():
 
 
 def page_order_done():
-    o = S.last_order
+    o = S.get("last_order")
+    if not o:
+        go("home")
+        st.rerun()
+        return
     topbar()
     st.balloons()
     page_intro("Order placed", "Your sample order is confirmed; no money was charged.")
-    slots = sorted({it["slot"] for it in o["items"] if it["slot"]})
+    slots = sorted({it["slot"] for it in o["items"] if it["slot"] and it.get("route") == "campus_drop"})
     with st.container(border=True):
         for it in o["items"]:
             dish_line = f"- {DISHES[it['dish_id']]['name']} ({it['portion']})"
@@ -1333,6 +1358,80 @@ def google_maps_url(place):
     return "https://www.google.com/maps/dir/?api=1&destination=" + urllib.parse.quote(query)
 
 
+def render_demo_map(centre):
+    """Illustrative demo map: price pins, nearby list and sample menus (fictional data)."""
+    st.markdown("### Demo map · sample restaurants")
+    st.markdown("<div class='banner'>📍 DEMO MAP · Restaurant names, menus, prices and distances here are fictional sample data. "
+                "Pins are illustrative placements around the selected campus, not verified addresses. Do not use them for navigation.</div>",
+                unsafe_allow_html=True)
+    now_dt = now()
+    cuisine_options = ["All cuisines"] + sorted({r["cuisine"].split(",")[0] for r in RESTAURANTS.values()})
+    c1, c2 = st.columns(2)
+    cuisine = c1.selectbox("Sample cuisine", cuisine_options, key="map_demo_cuisine")
+    demo_radius = c2.selectbox("Sample radius", [0.5, 1.0, 1.5, 2.0, 3.0], index=3,
+                               format_func=lambda x: f"Within {x:g} km", key="map_demo_radius")
+    candidates = []
+    for rid, rest in RESTAURANTS.items():
+        dishes = [d for d in DISHES.values() if d["rest"] == rid]
+        if not dishes or rest["dist"] > demo_radius:
+            continue
+        if cuisine != "All cuisines" and not rest["cuisine"].startswith(cuisine):
+            continue
+        cheapest = min(dishes, key=lambda d: d["price"])
+        candidates.append((rid, rest, cheapest, is_open(rest, now_dt)))
+    candidates.sort(key=lambda x: x[1]["dist"])
+    if not candidates:
+        st.info("No sample restaurants match. Try a bigger radius or another cuisine.")
+        return
+
+    # OpenStreetMap tiles need no API key (CARTO tiles now show an "API KEY REQUIRED" watermark).
+    demo_map = folium.Map(location=centre, zoom_start=15, tiles="OpenStreetMap", control_scale=True)
+    if S.theme == "dark":
+        demo_map.get_root().header.add_child(folium.Element(
+            "<style>.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) saturate(.6);}</style>"))
+    folium.Marker(location=centre, tooltip="Selected campus",
+                  icon=folium.Icon(color="orange", icon="graduation-cap", prefix="fa")).add_to(demo_map)
+    for rid, rest, cheapest, _ in candidates:
+        lat, lon = restaurant_map_position(rid, rest, centre)
+        pill = ("<div style='background:#fc8019;color:#171717;font-weight:700;font-size:12px;line-height:1;"
+                "padding:5px 9px;border-radius:14px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.45);"
+                "transform:translate(-50%,-50%);font-family:Arial,sans-serif;'>"
+                f"{html.escape(rupees(cheapest['price']))}</div>")
+        folium.Marker(location=(lat, lon), tooltip=f"{rest['name']} (sample)",
+                      icon=folium.DivIcon(html=pill, icon_size=(70, 24), icon_anchor=(35, 12),
+                                          class_name="demo-price-pin")).add_to(demo_map)
+
+    map_left, list_right = st.columns([1.35, 1], gap="large")
+    with map_left:
+        st_folium(demo_map, height=520, width=None, key="demo_food_map", returned_objects=[])
+    with list_right:
+        st.markdown("### Nearby food spots")
+        st.caption(f"{len(candidates)} sample places · sorted by distance")
+        for rid, rest, cheapest, currently_open in candidates:
+            with st.container(border=True):
+                name_col, price_col = st.columns([3, 1])
+                name_col.markdown(f"**{html.escape(rest['name'])}**")
+                price_col.markdown(f"<div style='text-align:right;color:#fc8019'>From<br><b>{html.escape(rupees(cheapest['price']))}</b></div>",
+                                   unsafe_allow_html=True)
+                status = "Open now" if currently_open else "Closed now"
+                st.caption(f"{rest['cuisine']} · {rest['dist']:.1f} km · {status} (demo)")
+                st.caption(f"Popular budget pick: {cheapest['name']} · {rupees(cheapest['price'])}")
+                if st.button("View food options", key=f"demo_view_{rid}", width="stretch"):
+                    S.map_selected_restaurant = rid
+                    st.rerun()
+
+        selected_rid = S.get("map_selected_restaurant")
+        if selected_rid in RESTAURANTS:
+            rest = RESTAURANTS[selected_rid]
+            st.markdown(f"#### {rest['name']} · Sample menu")
+            for did, dish in DISHES.items():
+                if dish["rest"] == selected_rid:
+                    st.write(f"{dish['name']} — {rupees(dish['price'])}")
+                    if st.button("View dish", key=f"map_demo_dish_{did}"):
+                        open_dish(did, "Half" if dish.get("half") else "Full")
+                        st.rerun()
+
+
 def page_map():
     topbar()
     navbar()
@@ -1395,36 +1494,7 @@ def page_map():
                                    key=f"real_place_directions_{i}")
         st.caption("Source: OpenStreetMap contributors. Listings are community-maintained; verify hours and availability with the venue.")
 
-    with st.expander("Explore Food For Thought sample menus (illustrative campus demo)", expanded=not bool(real_places)):
-        st.markdown("<div class='banner'>These are prototype restaurant/menu examples, not verified real-world places. Their map pins and prices must not be used for navigation.</div>", unsafe_allow_html=True)
-        now_dt = now()
-        cuisine_options = ["All cuisines"] + sorted({r["cuisine"].split(",")[0] for r in RESTAURANTS.values()})
-        c1, c2 = st.columns(2)
-        cuisine = c1.selectbox("Sample cuisine", cuisine_options, key="map_demo_cuisine")
-        demo_radius = c2.selectbox("Sample radius", [0.5, 1.0, 1.5, 2.0, 3.0], index=3,
-                                   format_func=lambda x: f"Within {x:g} km", key="map_demo_radius")
-        candidates = []
-        for rid, rest in RESTAURANTS.items():
-            min_price = min((d["price"] for d in DISHES.values() if d["rest"] == rid), default=None)
-            if rest["dist"] <= demo_radius and (cuisine == "All cuisines" or rest["cuisine"].startswith(cuisine)):
-                candidates.append((rid, rest, min_price, is_open(rest, now_dt)))
-        for rid, rest, min_price, currently_open in sorted(candidates, key=lambda x: x[1]["dist"]):
-            with st.container(border=True):
-                st.markdown(f"**{rest['name']}** · From {rupees(min_price)}")
-                st.caption(f"{rest['cuisine']} · illustrative distance {rest['dist']:.1f} km · {'Demo open status' if currently_open else 'Demo closed status'}")
-                if st.button("View sample food options", key=f"map_demo_view_{rid}", width="stretch"):
-                    S.map_selected_restaurant = rid
-                    st.rerun()
-        selected_rid = getattr(S, "map_selected_restaurant", None)
-        if selected_rid in RESTAURANTS:
-            rest = RESTAURANTS[selected_rid]
-            st.markdown(f"#### {rest['name']} · Sample menu")
-            for did, dish in DISHES.items():
-                if dish["rest"] == selected_rid:
-                    st.write(f"{dish['name']} — {rupees(dish['price'])}")
-                    if st.button("View dish", key=f"map_demo_dish_{did}"):
-                        open_dish(did, "Half" if dish.get("half") else "Full")
-                        st.rerun()
+    render_demo_map(centre)
 
 
 def page_feedback():
@@ -1481,7 +1551,7 @@ def page_feedback():
         S.feedback_done = True
         S.feedback_required = False
         S.feedback_form_open = False
-        go("dish_reviews" if S.last_order else "thanks")
+        go("dish_reviews" if S.get("last_order") else "thanks")
         st.rerun()
 
 

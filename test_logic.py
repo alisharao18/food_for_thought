@@ -170,3 +170,18 @@ class GroupOrderingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_search_future_window_and_veg_filter():
+    """A later time window still finds food (orders are scheduled), and Veg only removes non-veg dishes."""
+    from data import DISHES
+    from logic import now_ist, search
+    dt = now_ist(13)
+    window = dict(budget=150, people=1, from_dt=dt.replace(hour=19, minute=0), to_dt=dt.replace(hour=21, minute=0),
+                  distance=2.0, veg=False)
+    results, _, _ = search(window, dt)
+    assert results, "an evening window searched at 1 PM should return options"
+    assert all(window["from_dt"] <= r["best"]["ready_at"] <= window["to_dt"] for r in results)
+    assert any(not DISHES[r["dish_id"]]["veg"] for r in results)
+    veg_results, _, _ = search(dict(window, veg=True), dt)
+    assert veg_results and all(DISHES[r["dish_id"]]["veg"] for r in veg_results)
