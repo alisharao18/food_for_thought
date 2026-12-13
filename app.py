@@ -49,7 +49,7 @@ def _apply_theme_toggle(key):
 
 
 def theme_switch(key):
-    st.toggle("🌙 Dark mode", value=S.theme == "dark", key=key, on_change=_apply_theme_toggle, args=(key,),
+    st.toggle("🌙 Dark", value=S.theme == "dark", key=key, on_change=_apply_theme_toggle, args=(key,),
               help="Switch between dark and light mode.")
 
 
@@ -147,44 +147,43 @@ def college_label():
 
 
 def topbar(subtitle=None):
-    nick = f" · {S.nickname}" if S.nickname else ""
-    badge = " / VERIFIED" if S.verified else ""
-    drop_point = S.drop_point
-    if S.page == "order_done":
-        order = getattr(S, "last_order", None)
-        drop_point = order.get("drop") if order and any(item.get("slot") for item in order["items"]) else None
-    location = f"<div class='s'>CAMPUS / {html.escape(str(drop_point))} · SAMPLE DATA</div>" if drop_point else ""
-    st.markdown(
-        f"<div class='topbar'><div><div class='t'>FOOD FOR THOUGHT <span class='pill'>CAMPUS STUDIO</span></div>"
-        f"<div class='s'>A BETTER WAY TO EAT ON CAMPUS{html.escape(nick)}{badge}</div>{location}</div>"
-        f"<div class='s'>MUMBAI · EST. 2026</div></div>", unsafe_allow_html=True)
+    who = ""
+    if S.nickname:
+        tick = " ✅" if S.verified else ""
+        who = f"Hi {html.escape(S.nickname)}{tick} · {html.escape(college_label())}"
     with st.container(key="topctl"):
-        _, ctl_help, ctl_theme = st.columns([3, 0.6, 1.8], vertical_alignment="center")
+        brand, ctl_help, ctl_theme = st.columns([4, 0.6, 1.8], vertical_alignment="center")
+    brand.markdown(f"<div class='topbar'><div><div class='t'>🍽️ Food For Thought <span class='pill'>prototype</span></div>"
+                   f"<div class='s'>{who}</div></div></div>", unsafe_allow_html=True)
     with ctl_help:
         if S.page not in ("login", "verify", "walkthrough"):
-            st.button("?", key="walkthrough_help", help="Open the How it works guide.", on_click=open_walkthrough)
+            st.button("?", key="walkthrough_help", help="How this app works", on_click=open_walkthrough)
     with ctl_theme:
         theme_switch("theme_toggle")
-    with st.expander("＋ CHANGE CAMPUS", expanded=False):
-        current_index = COLLEGES.index(S.college) if S.college in COLLEGES else 0
-        chosen = st.selectbox("Your college", COLLEGES, index=current_index, key="change_college",
-                              help="Choose the campus used for nearby restaurants and delivery points.")
-        if chosen == "Other":
-            other = st.text_input("College name", value=S.other_college, max_chars=80, key="change_other_college",
-                                  help="Enter your college or campus name.")
-            if other != S.other_college:
-                S.other_college = other
-                al.set_field("college", college_label(), flush=False)
-        if chosen != S.college:
-            S.college = chosen
-            S.other_college = "" if chosen != "Other" else S.other_college
-            S.drop_point = COLLEGE_DROP_POINTS[chosen][0]
-            st.session_state["group_drop_point"] = None
-            S.cart = []
-            S.group = None
-            al.log("change_college", college_label(), college=college_label())
-            st.toast("Campus changed. Cart and group cleared.")
-            st.rerun()
+    if subtitle:
+        st.caption(subtitle)
+
+
+def campus_settings():
+    """Change campus (shown on the Budget & settings page)."""
+    current_index = COLLEGES.index(S.college) if S.college in COLLEGES else 0
+    chosen = st.selectbox("Your college", COLLEGES, index=current_index, key="change_college",
+                          help="Used for nearby restaurants and Campus Drop points.")
+    if chosen == "Other":
+        other = st.text_input("College name", value=S.other_college, max_chars=80, key="change_other_college")
+        if other != S.other_college:
+            S.other_college = other
+            al.set_field("college", college_label(), flush=False)
+    if chosen != S.college:
+        S.college = chosen
+        S.other_college = "" if chosen != "Other" else S.other_college
+        S.drop_point = COLLEGE_DROP_POINTS[chosen][0]
+        st.session_state["group_drop_point"] = None
+        S.cart = []
+        S.group = None
+        al.log("change_college", college_label(), college=college_label())
+        st.toast("Campus changed. Cart and group cleared.")
+        st.rerun()
 
 
 def cart_label():
@@ -196,8 +195,8 @@ def cart_label():
 def navbar():
     with st.container(key="navbar"):
         cols = st.columns(6)
-        items = [("Home", "home"), ("Food Map", "map"), ("Group", "group"),
-                 ("Budget", "budget"), (cart_label(), "cart"), ("Feedback", "feedback")]
+        items = [("🏠 Home", "home"), ("🗺️ Map", "map"), ("👥 Group", "group"),
+                 ("💰 Budget", "budget"), ("🛒 " + cart_label(), "cart"), ("⭐ Feedback", "feedback")]
         for c, (label, page) in zip(cols, items):
             active = S.page == page or (page == "group" and S.page == "hangout")
             c.button(label, key=f"nav_{page}", on_click=go, args=(page,), type="primary" if active else "secondary")
@@ -223,13 +222,12 @@ def fee_breakdown(rt):
 
 # ------------------------------------------------------------------ pages
 def page_login():
-    st.markdown("<div class='topbar'><div><div class='t'>FOOD FOR THOUGHT <span class='pill'>CAMPUS EDITION</span></div>"
-                "<div class='s'>A SMARTER FOOD EXPERIENCE FOR STUDENTS</div></div><div class='s'>CONCEPT / 01</div></div>",
-                unsafe_allow_html=True)
     with st.container(key="topctl"):
-        _, ctl_theme = st.columns([4, 1.6], vertical_alignment="center")
-        with ctl_theme:
-            theme_switch("theme_toggle_login")
+        brand, ctl_theme = st.columns([4, 1.8], vertical_alignment="center")
+    brand.markdown("<div class='topbar'><div><div class='t'>🍽️ Food For Thought <span class='pill'>prototype</span></div>"
+                   "<div class='s'>A student food app concept for Swiggy</div></div></div>", unsafe_allow_html=True)
+    with ctl_theme:
+        theme_switch("theme_toggle_login")
     left, right = st.columns([1.05, .95], gap="large", vertical_alignment="center")
     with left:
         st.markdown("<div class='hero-kicker'>THE CAMPUS FOOD EXPERIENCE</div>"
@@ -244,18 +242,11 @@ def page_login():
     with right:
         st.markdown("<div class='hero-visual'><div class='hero-visual-label'><div><span>GOOD FOOD, CLOSE BY</span><strong>Your next campus favourite.</strong></div><span>F.F.T.</span></div></div>",
                     unsafe_allow_html=True)
-    st.markdown("<div class='section-tag'>THE LITTLE THINGS THAT MAKE A GOOD FOOD RUN</div>", unsafe_allow_html=True)
-    icon_cols = st.columns(4)
-    icon_items = [("burger.svg", "Burgers"), ("takeaway.svg", "Takeaway"), ("basket.svg", "Food basket"), ("pin.svg", "Nearby spots")]
-    for col, (filename, label) in zip(icon_cols, icon_items):
-        with col:
-            st.image(f"assets/icons/{filename}", width=76)
-            st.caption(label)
     st.markdown("<div class='prototype-note'><b>Prototype note:</b> This is a student-made concept, not the official Swiggy app. Restaurant names, prices, reviews and map pins are illustrative sample data. No real orders or payments are made. We record prototype interactions and feedback against the nickname you choose. Please do not enter personal details.</div>",
                 unsafe_allow_html=True)
     with st.container(border=True):
-        st.markdown("### Get started")
-        st.caption("Choose a nickname and your campus to explore the prototype.")
+        st.markdown("### Get started (takes 3 minutes)")
+        st.caption("Pick a nickname and your campus, then try ordering a meal. Tell us what you think at the end.")
         with st.form("login", border=False):
             nick = st.text_input("Pick a nickname", max_chars=24, placeholder="e.g. hostel_hungry",
                                  help="Use a nickname, not your real name.")
@@ -267,8 +258,7 @@ def page_login():
                                               help="Enter the college or campus you attend.")
             agree = st.checkbox("I understand this is a prototype and agree to my taps and feedback being recorded",
                                 help="Your nickname, taps and feedback are stored for prototype research.")
-            ok = st.form_submit_button("Continue to Food For Thought →", type="primary",
-                                       help="Continue to the short guide.")
+            ok = st.form_submit_button("Continue to Food For Thought →", type="primary")
     if ok:
         if not nick.strip():
             st.error("Please enter a nickname.")
@@ -292,34 +282,38 @@ def page_login():
 
 def page_verify():
     topbar()
-    page_intro("Student verification", "Choose whether to use the simulated student verification.")
-    st.caption("In the real product you'd verify once with your college email OTP or student ID. "
-               "Here it's simulated, so nothing is uploaded.")
+    st.markdown("### Welcome! Here's how it works")
+    for icon, title, text in WALKTHROUGH_STEPS:
+        st.markdown(f"{icon} **{title}** — {text}")
     with st.container(border=True):
-        st.markdown("🎓 **College ID / college email**")
-        st.markdown("<span class='small'>Unlocks student prices, Campus Drop and student reviews.</span>",
-                    unsafe_allow_html=True)
-        if st.button("Verify (simulated)", type="primary", key="verify_btn"):
+        st.markdown("🎓 **Verify you're a student** (simulated, nothing is uploaded)")
+        st.caption("In the real app you'd verify once with your college email. Verified students get student prices, "
+                   "Campus Drop and a ✅ on their reviews.")
+        c1, c2 = st.columns(2)
+        if c1.button("✅ Verify & start", type="primary", key="verify_btn"):
             S.verified = True
+            S.walkthrough_completed = True
             al.log("verify_student", "simulated", student_verified="yes")
-            go("walkthrough", walkthrough_step=0, walkthrough_return="home")
+            go("home")
             st.rerun()
-    if st.button("Skip for now", key="verify_skip"):
-        al.log("verify_skipped", student_verified="skipped")
-        go("walkthrough", walkthrough_step=0, walkthrough_return="home")
-        st.rerun()
+        if c2.button("Skip for now", key="verify_skip"):
+            S.walkthrough_completed = True
+            al.log("verify_skipped", student_verified="skipped")
+            go("home")
+            st.rerun()
+
+
+WALKTHROUGH_STEPS = [
+    ("🔍", "Search by budget and time", "tell us what you want to spend and when you need food."),
+    ("🚶", "Get it the cheapest way", "we compare pickup, dine in and Campus Drop, with every fee included."),
+    ("👥", "Eat with friends", "order together from different places and split the bill automatically."),
+]
 
 
 def page_walkthrough():
     topbar()
     page_intro("How it works", "Three quick steps will help you find food and understand the budget tools.")
-    steps = [
-        ("Search by budget and time", "Choose what you want to spend and when you need food. Compare options that fit."),
-        ("Dine out or order as a group",
-         "Find a place to eat, or build one order with friends. Campus Drop means many orders, one rider, "
-         "delivered at a fixed time to a campus point."),
-        ("Track your monthly budget", "Set a monthly food budget and see how much is left as you place orders."),
-    ]
+    steps = [(f"{icon} {title}", text[0].upper() + text[1:]) for icon, title, text in WALKTHROUGH_STEPS]
     step_title, explanation = steps[S.walkthrough_step]
     st.progress((S.walkthrough_step + 1) / len(steps), text=f"Step {S.walkthrough_step + 1} of {len(steps)}")
     with st.container(border=True):
@@ -340,138 +334,155 @@ def page_walkthrough():
         st.rerun()
 
 
+TIME_PRESETS = [("asap", "As soon as possible"), ("1h", "Within 1 hour"), ("2h", "Within 2 hours"),
+                ("breakfast", "Breakfast · 8:00–10:00"), ("lunch", "Lunch · 12:30–2:00"),
+                ("snacks", "Snacks · 4:00–6:00"), ("dinner", "Dinner · 7:30–9:30"),
+                ("late", "Late night · 10:30–12:00"), ("custom", "Pick a time…")]
+MEAL_WINDOWS = {"breakfast": ((8, 0), (10, 0)), "lunch": ((12, 30), (14, 0)), "snacks": ((16, 0), (18, 0)),
+                "dinner": ((19, 30), (21, 30)), "late": ((22, 30), (24, 0))}
+
+
+def _at(day, hour, minute):
+    return day.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(hours=hour, minutes=minute)
+
+
+def time_window(preset, base, custom=None):
+    """(from_dt, to_dt, label) for a preset. Meal windows that already ended today move to tomorrow."""
+    if preset == "asap":
+        return base, base + timedelta(minutes=45), "next 45 min"
+    if preset in ("1h", "2h"):
+        hours = 1 if preset == "1h" else 2
+        return base, base + timedelta(hours=hours), f"next {hours} hour{'s' if hours > 1 else ''}"
+    if preset == "custom":
+        start, end = custom
+        f, t = _at(base, *hm(start)), _at(base, *hm(end))
+        if t <= base:
+            f, t = f + timedelta(days=1), t + timedelta(days=1)
+        return max(f, base), t, f"{clock_text(f)}–{clock_text(t)}"
+    (fh, fm), (th, tm) = MEAL_WINDOWS[preset]
+    f, t = _at(base, fh, fm), _at(base, th, tm)
+    day = "today"
+    if t <= base:
+        f, t, day = f + timedelta(days=1), t + timedelta(days=1), "tomorrow"
+    return max(f, base), t, f"{dict(TIME_PRESETS)[preset].split(' · ')[0].lower()} {day}"
+
+
+def _hm_label(h, m):
+    if h == 24:
+        return "Midnight"
+    suffix = "AM" if h < 12 else "PM"
+    return f"{(h - 1) % 12 + 1}:{m:02d} {suffix}"
+
+
+# Custom time choices from 7:00 AM to midnight in 30-minute steps: label -> (hour, minute)
+CUSTOM_TIMES = {_hm_label(h, m): (h, m) for h in range(7, 24) for m in (0, 30)}
+CUSTOM_TIMES["Midnight"] = (24, 0)
+
+
+def custom_time_options():
+    return list(CUSTOM_TIMES)
+
+
+def hm(label):
+    return CUSTOM_TIMES[label]
+
+
+def run_home_search(preset, custom, budget, people, distance, veg):
+    base = now()
+    from_dt, to_dt, label = time_window(preset, base, custom)
+    if to_dt <= from_dt:
+        st.error("The end time must be after the start time.")
+        return
+    filters = dict(budget=int(budget), people=int(people), from_dt=from_dt, to_dt=to_dt,
+                   distance=float(distance), veg=bool(veg), when=label)
+    S.search_filters = filters
+    al.log("search", f"budget={budget}; when={label}; people={people}; distance={distance}; veg={veg}",
+           searches_count=1,
+           search_queries=f"₹{int(budget)}; {label}; {people} people; {distance:g} km; {'veg only' if veg else 'all'}")
+    if int(people) > 1:
+        S.group = dict(name="My group", members=["You"] + [f"Friend {i}" for i in range(1, int(people))],
+                       items=[], slot=None, search_filters=filters)
+        go("group")
+    else:
+        go("results")
+    st.rerun()
+
+
 def page_home():
     topbar()
     navbar()
-    hero_left, hero_right = st.columns([1.08, .92], gap="large", vertical_alignment="center")
-    with hero_left:
-        st.markdown("<div class='hero-kicker'>THE CAMPUS FOOD EXPERIENCE / DISCOVER</div>"
-                    "<div class='hero-title'>Your campus.<br><em>Your cravings.</em></div>"
-                    "<div class='hero-copy'>Find food that fits your taste, time and budget. Compare real totals, explore nearby spots and make every break count.</div>",
-                    unsafe_allow_html=True)
-        st.markdown("<div class='section-tag'>FIND BETTER FOOD. SPEND WITH CONFIDENCE.</div>", unsafe_allow_html=True)
-    with hero_right:
-        st.markdown("<div class='hero-visual'><div class='hero-visual-label'><div><span>MADE FOR CAMPUS LIFE</span><strong>Good food, closer than you think.</strong></div><span>F.F.T.</span></div></div>",
-                    unsafe_allow_html=True)
-    st.markdown("<div class='feature-strip'>"
-                "<div class='feature-tile'><b>01 / Discover</b><span>Explore food spots around your campus.</span></div>"
-                "<div class='feature-tile'><b>02 / Compare</b><span>See transparent, all-in meal prices.</span></div>"
-                "<div class='feature-tile'><b>03 / Save</b><span>Find smarter ways to eat with friends.</span></div>"
-                "</div>", unsafe_allow_html=True)
-    st.markdown("<div class='food-photo-row'>"
-                "<div class='food-photo'><span>Comfort meals</span></div>"
-                "<div class='food-photo'><span>Pizza breaks</span></div>"
-                "<div class='food-photo'><span>Campus snacks</span></div>"
-                "</div>", unsafe_allow_html=True)
-    page_intro("01 / FIND YOUR FOOD", "Choose who you are ordering with, then search by budget and the time you need food.")
-    spent = month_spent()
-    budget_used = show_used_budget_banner("home_budget_update_used")
+    st.markdown(f"## What are you eating{', ' + html.escape(S.nickname) if S.nickname else ''}?")
+    st.caption("Tell us your budget and when you need food. Every price we show includes all fees.")
+    show_used_budget_banner("home_budget_update_used")
+
+    prefs = S.setdefault("home_prefs", dict(who="🙋 Just me", people=2, budget=150, when="asap",
+                                             start=None, end=None, distance=2.0, veg=False))
+
+    def remember(field, key):
+        prefs[field] = st.session_state[key]
+
+    with st.container(border=True, key="search_card"):
+        who_options = ["🙋 Just me", "👥 Me + friends"]
+        who = st.radio("Who's eating?", who_options, horizontal=True, key="home_who",
+                       index=who_options.index(prefs["who"]), on_change=remember, args=("who", "home_who"))
+        S.search_mode = "solo" if who.startswith("🙋") else "friends"
+        people = 1
+        if S.search_mode == "friends":
+            people = st.number_input("How many people (including you)?", min_value=2, max_value=12, step=1,
+                                     value=int(prefs["people"]), key="home_people",
+                                     on_change=remember, args=("people", "home_people"))
+        budget = st.slider("Budget per person", 50, 500, int(prefs["budget"]), step=10, format="₹%d",
+                           key="home_budget", on_change=remember, args=("budget", "home_budget"))
+        preset_keys = [k for k, _ in TIME_PRESETS]
+        preset = st.selectbox("When do you want it?", preset_keys, index=preset_keys.index(prefs["when"]),
+                              format_func=lambda k: dict(TIME_PRESETS)[k], key="home_when",
+                              on_change=remember, args=("when", "home_when"))
+        custom = None
+        if preset == "custom":
+            opts = custom_time_options()
+            default_start = prefs["start"] or next((o for o in opts[:-1] if hm(o) >= (now().hour + 1, 0)), opts[0])
+            c1, c2 = st.columns(2)
+            start = c1.selectbox("From", opts[:-1], index=opts[:-1].index(default_start),
+                                 key="home_from", on_change=remember, args=("start", "home_from"))
+            end_opts = [o for o in opts if hm(o) > hm(start)]
+            default_end = prefs["end"] if prefs["end"] in end_opts else end_opts[min(3, len(end_opts) - 1)]
+            end = c2.selectbox("To", end_opts, index=end_opts.index(default_end),
+                               key="home_to", on_change=remember, args=("end", "home_to"))
+            custom = (start, end)
+        distances = [0.5, 1.0, 2.0]
+        distance = st.radio("How far can you go?", distances, index=distances.index(prefs["distance"]),
+                            horizontal=True, key="home_distance", format_func=lambda km: f"{km:g} km",
+                            on_change=remember, args=("distance", "home_distance"))
+        veg = st.toggle("🥦 Veg only", value=prefs["veg"], key="home_veg", on_change=remember, args=("veg", "home_veg"))
+        if st.button("🔍 Search food", type="primary", key="home_search"):
+            run_home_search(preset, custom, budget, people, distance, veg)
+
     base = now()
     home_filters = dict(budget=None, people=1, from_dt=base,
                         to_dt=base + timedelta(hours=6), distance=2.0, veg=False)
     res, _, _ = search(home_filters, base)
-    for r in res:
-        r["monthly_overage"] = monthly_budget_overage(spent, S.month_budget, r["best"]["total"])
-    has_monthly_overage = any(r["monthly_overage"] > 0 for r in res)
-    if has_monthly_overage and not budget_used:
-        largest_overage = max(r["monthly_overage"] for r in res)
-        st.warning(f"Some options would put you over your monthly budget by up to {rupees(largest_overage)}. "
-                   "Search is still available; results are sorted cheapest first.")
-        show_budget_update_button("home_budget_update_options")
-    if budget_used or has_monthly_overage:
-        res.sort(key=lambda r: (r["best"]["total"], -DISHES[r["dish_id"]]["rating"]))
-    c1, c2 = st.columns(2)
-    if c1.button(f"{'✓ ' if S.search_mode == 'solo' else ''}🙋 Just me", key="mode_solo", type="secondary",
-                  help="Search for food for yourself."):
-        S.search_mode = "solo"
-        st.rerun()
-    if c2.button(f"{'✓ ' if S.search_mode == 'friends' else ''}👥 With friends", key="mode_friends", type="secondary",
-                  help="Search for food to share with a group."):
-        S.search_mode = "friends"
-        st.rerun()
-
-    with st.container(border=True):
-        st.markdown("**💰 Budget left this month**")
-        budget_meter()
-
-    with st.form("search", border=False):
-        budget = st.number_input("Budget per person (₹)", min_value=30, value=150, step=10,
-                                 help="This amount filters this search only; it does not change your monthly budget.")
-        c1, c2 = st.columns(2)
-        start = now() + timedelta(minutes=15)
-        start = start.replace(minute=start.minute - start.minute % 5, second=0, microsecond=0)
-        end = min(start + timedelta(hours=2), start.replace(hour=23, minute=55))
-        from_time = c1.time_input("Food by · From", value=start.time(), step=300,
-                                  help="Earliest time you can collect or receive the food.")
-        to_time = c2.time_input("Food by · To", value=end.time() if end > start else None, step=300,
-                                help="Latest time you can collect or receive the food.")
-        c3, c4 = st.columns(2)
-        people = (c3.number_input("Number of people", min_value=2, max_value=12, step=1, key="search_people",
-                                  help="Include yourself when entering the group size.")
-                  if S.search_mode == "friends" else 1)
-        distance = c4.selectbox("Distance from campus", [0.5, 1.0, 2.0], index=2,
-                                format_func=lambda km: f"{km:g} km",
-                                help="Show restaurants within this distance of campus.")
-        veg_only = st.checkbox("Veg only", help="Limit search results to vegetarian dishes.")
-        submitted = st.form_submit_button("🔍 Search food", type="primary",
-                                          help="Find food matching your budget and time.")
-    if submitted:
-        if from_time is None or to_time is None:
-            st.error("Please choose both From and To times.")
-        else:
-            base = now()
-            from_dt = datetime.combine(base.date(), from_time, tzinfo=base.tzinfo)
-            to_dt = datetime.combine(base.date(), to_time, tzinfo=base.tzinfo)
-            if to_dt <= from_dt:
-                st.error("To time must be later than From time.")
-            elif to_dt <= base:
-                st.error("This time window has already passed. Choose a later From or To time.")
-            else:
-                filters = dict(budget=int(budget), people=int(people), from_dt=from_dt, to_dt=to_dt,
-                               distance=float(distance), veg=veg_only)
-                S.search_filters = filters
-                al.log("search", f"budget={budget}; from={from_time}; to={to_time}; people={people}; "
-                       f"distance={distance}; veg={veg_only}",
-                       searches_count=1,
-                       search_queries=f"₹{int(budget)}; {from_time.strftime('%H:%M')}-{to_time.strftime('%H:%M')}; "
-                                      f"{people} people; {distance:g} km; {'veg only' if veg_only else 'all'}")
-                if int(people) > 1:
-                    S.group = dict(name="My group", members=["You"] + [f"Friend {i}" for i in range(1, int(people))],
-                                   items=[], slot=None, search_filters=filters)
-                    go("group")
-                else:
-                    go("results")
-            st.rerun()
+    st.markdown("### ⭐ Top picks near you")
+    st.caption("Highly rated by students, open in the next few hours. Prices are all-in.")
+    if res:
+        render_result_grid(res[:4], prefix="home", show_budget=False)
+    else:
+        st.info("Nothing nearby is open right now. Try searching for a later time.")
 
     slots = upcoming_slots(now(), 10, 3)
     with st.container(border=True):
-        st.markdown("**📦 Next Campus Drop slots**")
-        st.caption("Campus Drop means many orders, one rider, delivered at a fixed time to a campus point.")
+        st.markdown("**📦 Campus Drop** · many orders, one rider, delivered at a fixed time to a campus point. "
+                    "Cheaper, and no waiting at the gate.")
         st.markdown(" ".join(f"<span class='chip b'>{slot_text(l, s, now())}</span>" for l, s in slots),
                     unsafe_allow_html=True)
-        st.markdown("<span class='small'>Choose a slot that fits your day and collect your order at the campus point.</span>",
-                    unsafe_allow_html=True)
-
-    st.markdown("##### ⭐ Top-rated by students nearby")
-    st.caption("All-in prices include all fees and taxes.")
-    if res:
-        render_result_grid(
-            res[:4], prefix="home", show_budget=False,
-            show_monthly=budget_used or has_monthly_overage,
-        )
-    else:
-        st.info("No nearby places are open right now. Try a search for a later time.")
 
     c1, c2 = st.columns(2)
-    c1.button("👥 Eat with friends", key="home_hang", on_click=go, args=("group",),
-              help="Choose dine-out together or a group pickup/Campus Drop order.")
-    c2.button("🗓 Weekly lunch plan", key="home_plan", on_click=go, args=("plan",),
-              help="Make a five-day lunch plan.")
+    c1.button("👥 Eat with friends", key="home_hang", on_click=go, args=("group",))
+    c2.button("🗓 Plan my week's lunches", key="home_plan", on_click=go, args=("plan",))
     with st.expander("🛠 Demo controls (pretend it's a different time)"):
         hours = {"Now": None, "8 AM": 8, "1 PM": 13, "4 PM": 16, "9 PM": 21, "1 AM": 1}
         current = next((label for label, hour in hours.items() if hour == S.demo_hour), "Now")
         choice = st.radio("Time", list(hours), index=list(hours).index(current), horizontal=True,
-                          key="demo_time", help="Change the demo time to preview opening hours and Campus Drop slots.")
+                          key="demo_time", help="Preview opening hours and Campus Drop slots at another time.")
         if hours[choice] != S.demo_hour:
             S.demo_hour = hours[choice]
             al.log("demo_time", choice)
@@ -594,14 +605,14 @@ def page_results():
         return
     chips = [
         f"₹{filters['budget']} per person",
-        f"{clock_text(filters['from_dt'])}–{clock_text(filters['to_dt'])}",
+        filters.get("when") or f"{clock_text(filters['from_dt'])}–{clock_text(filters['to_dt'])}",
         f"{filters['people']} {'person' if filters['people'] == 1 else 'people'}",
         f"{filters['distance']:g} km",
     ]
     if filters["veg"]:
         chips.append("Veg only")
     st.markdown(" ".join(f"<span class='chip'>{c}</span>" for c in chips), unsafe_allow_html=True)
-    st.caption("All-in prices include all fees and taxes. Campus Drop means many orders, one rider, delivered at a fixed time to a campus point.")
+    st.caption("Prices include all fees and taxes. 📦 Campus Drop = one rider brings many orders to a campus point at a fixed time.")
     only = st.toggle("Show only options within my budget", value=S.only_in_budget, key="tog_budget",
                      help="Hide results that cost more than your per-person search budget.")
     if only != S.only_in_budget:
@@ -696,13 +707,17 @@ def page_dish():
     except OSError:
         saved_reviews = []
         st.warning("Saved reviews are temporarily unavailable.")
+    saved_reviews = sorted(reversed(saved_reviews), key=lambda r: r["nickname"] != S.nickname)  # yours first, newest first
     for review in saved_reviews:
         is_own = review["nickname"] == S.nickname
         review_label = "Your review" if is_own else "Student review"
         nickname = html.escape(review["nickname"])
-        rating_text = f" · {review['stars']}/5 stars" if review.get("stars") is not None else ""
+        stars = review.get("stars")
+        rating_text = f" · {'⭐' * stars} ({stars}/5)" if stars is not None else ""
+        badge = (" <span class='small'>· ✅ verified student</span>" if review.get("verified")
+                 else " <span class='small'>· not verified</span>")
         with st.container(border=True):
-            st.markdown(f"**{review_label}** · **{nickname}**{rating_text}", unsafe_allow_html=True)
+            st.markdown(f"**{review_label}** · **{nickname}**{badge}{rating_text}", unsafe_allow_html=True)
             if review.get("text"):
                 safe_text = html.escape(review["text"]).replace("\n", "<br>")
                 st.markdown(safe_text, unsafe_allow_html=True)
@@ -886,7 +901,7 @@ def page_dish_reviews():
                 comment = st.session_state.get(comment_key, "").strip()
                 if rating is None and not comment:
                     continue
-                al.save_review(S.nickname, dish_id, rating, comment)
+                al.save_review(S.nickname, dish_id, rating, comment, verified=S.verified)
                 saved_count += 1
         except OSError as error:
             st.error(f"Could not save your review. Please try again. {error}")
@@ -1231,7 +1246,7 @@ def page_group():
 def page_budget():
     topbar()
     navbar()
-    page_intro("Monthly budget", "Set your food budget and see how much you can spend for the rest of this month.")
+    page_intro("Budget & settings", "Set your monthly food budget and see how much is left. You can change your campus at the bottom.")
     st.caption("All-in prices include all fees and taxes.")
     with st.form("budget_form", border=False):
         month = st.number_input("Monthly food budget (₹)", 500, 50000, int(S.month_budget), step=250,
@@ -1257,6 +1272,8 @@ def page_budget():
     for o in S.orders:
         order_spend = o.get("budget_total", 0 if o.get("group") else o["total"])
         st.markdown(f"- {rupees(order_spend)} · {len(o['items'])} item(s)" + (" · your group share" if o["group"] else ""))
+    with st.expander("⚙️ Change campus"):
+        campus_settings()
 
 
 def page_plan():
@@ -1309,9 +1326,27 @@ def restaurant_map_position(rid, restaurant, centre):
     return lat, lon
 
 
-@st.cache_data(ttl=900, show_spinner=False)
+OVERPASS_MIRRORS = ["https://overpass-api.de/api/interpreter",
+                    "https://overpass.kumi.systems/api/interpreter",
+                    "https://overpass.private.coffee/api/interpreter",
+                    "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
+
+
+class OverpassUnavailable(Exception):
+    pass
+
+
 def fetch_osm_food_places(lat: float, lon: float, radius_m: int):
-    """Fetch real OpenStreetMap food POIs around a campus. Returns [] if Overpass is unavailable."""
+    """Real OpenStreetMap food places around a campus. Returns [] if every Overpass server is unavailable.
+    Failures are not cached, so the next visit tries again."""
+    try:
+        return _fetch_osm_food_places(round(lat, 5), round(lon, 5), int(radius_m))
+    except OverpassUnavailable:
+        return []
+
+
+@st.cache_data(ttl=3600, show_spinner="Loading nearby food places…")
+def _fetch_osm_food_places(lat: float, lon: float, radius_m: int):
     query = f"""[out:json][timeout:18];
     (node[amenity~"^(restaurant|cafe|fast_food|food_court|ice_cream)"](around:{radius_m},{lat},{lon});
      way[amenity~"^(restaurant|cafe|fast_food|food_court|ice_cream)"](around:{radius_m},{lat},{lon});
@@ -1319,13 +1354,19 @@ def fetch_osm_food_places(lat: float, lon: float, radius_m: int):
      node[shop~"^(bakery|confectionery)"](around:{radius_m},{lat},{lon});
      way[shop~"^(bakery|confectionery)"](around:{radius_m},{lat},{lon}););
     out center tags;"""
-    try:
-        response = requests.post("https://overpass-api.de/api/interpreter", data=query,
-                                 headers={"User-Agent": "FoodForThoughtStudentPrototype/1.0"}, timeout=22)
-        response.raise_for_status()
-        elements = response.json().get("elements", [])
-    except (requests.RequestException, ValueError, TypeError):
-        return []
+    elements = None
+    for url in OVERPASS_MIRRORS:
+        try:
+            response = requests.post(url, data={"data": query}, timeout=20,
+                                     headers={"User-Agent": "FoodForThoughtStudentPrototype/1.0 (student project)",
+                                              "Accept": "application/json"})
+            response.raise_for_status()
+            elements = response.json().get("elements", [])
+            break
+        except (requests.RequestException, ValueError, TypeError):
+            continue
+    if elements is None:
+        raise OverpassUnavailable()
     places, seen = [], set()
     for item in elements:
         tags = item.get("tags", {})

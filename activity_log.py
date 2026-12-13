@@ -23,7 +23,7 @@ IST = ZoneInfo("Asia/Kolkata")
 SHEET_TAB = "users"
 LOCAL_FILE = os.path.join(os.path.dirname(__file__), "logs", "user_activity.xlsx")
 REVIEWS_TAB = "reviews"
-REVIEW_COLUMNS = ["time", "nickname", "dish_id", "stars", "text"]
+REVIEW_COLUMNS = ["time", "nickname", "dish_id", "stars", "text", "verified"]
 LOCAL_REVIEWS_FILE = os.path.join(os.path.dirname(__file__), "logs", "reviews.csv")
 FLUSH_EVERY_SEC = 5
 REVIEWS_CACHE_SEC = 30
@@ -212,6 +212,7 @@ class _ReviewStore:
             "dish_id": str(row.get("dish_id", "") or ""),
             "stars": stars,
             "text": str(row.get("text", "") or ""),
+            "verified": str(row.get("verified", "") or "").strip().lower() in ("yes", "true", "1"),
         }
 
     def _read_local(self):
@@ -223,6 +224,15 @@ class _ReviewStore:
     def _append_local(self, review):
         os.makedirs(os.path.dirname(self.local_file), exist_ok=True)
         needs_header = not os.path.exists(self.local_file) or os.path.getsize(self.local_file) == 0
+        if not needs_header:  # upgrade an older file that lacks newer columns (e.g. "verified")
+            with open(self.local_file, newline="", encoding="utf-8-sig") as file:
+                reader = csv.DictReader(file)
+                if reader.fieldnames != REVIEW_COLUMNS:
+                    old_rows = list(reader)
+                    with open(self.local_file, "w", newline="", encoding="utf-8") as out:
+                        writer = csv.DictWriter(out, fieldnames=REVIEW_COLUMNS, extrasaction="ignore")
+                        writer.writeheader()
+                        writer.writerows(old_rows)
         try:
             with open(self.local_file, "a", newline="", encoding="utf-8") as file:
                 writer = csv.DictWriter(file, fieldnames=REVIEW_COLUMNS)
@@ -232,7 +242,7 @@ class _ReviewStore:
         except (OSError, csv.Error) as e:
             raise OSError(f"Could not save the review locally: {e}") from e
 
-    def save(self, nickname, dish_id, stars, text):
+    def save(self, nickname, dish_id, stars, text, verified=False):
         nickname = str(nickname).strip()
         dish_id = str(dish_id).strip()
         text = str(text or "").strip()
@@ -250,6 +260,7 @@ class _ReviewStore:
             "dish_id": dish_id,
             "stars": stars if stars is not None else "",
             "text": text,
+            "verified": "yes" if verified else "no",
         }
         with self.lock:
             if self.mode == "google_sheet":
@@ -292,8 +303,8 @@ def get_review_store():
     return _ReviewStore()
 
 
-def save_review(nickname, dish_id, stars, text):
-    return get_review_store().save(nickname, dish_id, stars, text)
+def save_review(nickname, dish_id, stars, text, verified=False):
+    return get_review_store().save(nickname, dish_id, stars, text, verified=verified)
 
 
 def reviews_for_dish(dish_id):
