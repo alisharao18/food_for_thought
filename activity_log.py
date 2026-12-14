@@ -38,7 +38,7 @@ COLUMNS = [
     "fb_would_use_1to5", "fb_favourite_feature", "fb_rate_set_limit", "fb_rate_pick_confidence",
     "fb_rate_cheapest_way", "fb_rate_better_together", "fb_would_recommend", "fb_missing_or_comment",
     "feedback_submitted_ist", "activity_trail", "fb_source", "fb_prompts_shown", "legacy_fb_prompts_dismissed",
-    "college", "dish_reviews",
+    "college", "dish_reviews", "fb_liked_features",
 ]
 LIST_FIELDS = {"screens_visited", "search_queries", "example_chips_tapped", "dishes_viewed", "portions_chosen",
                "items_added", "routes_chosen", "campus_drop_slots", "group_items"}
@@ -49,6 +49,12 @@ COUNT_FIELDS = {"total_taps", "searches_count", "budget_warnings_seen", "hangout
 
 def _now():
     return datetime.now(IST)
+
+
+def _fit(row):
+    """Pad/trim a row to the current columns (rows queued by an older version of the app may differ)."""
+    row = ["" if v is None else v for v in list(row)]
+    return (row + [""] * len(COLUMNS))[:len(COLUMNS)]
 
 
 def _col_letter(n):
@@ -67,8 +73,43 @@ class _Store:
         self.dirty = {}          # user_id -> row values (list)
         self.row_of = {}         # user_id -> sheet row number
         self.mode, self.ws, self.error = "local", None, ""
+        self.started = time.time()
         self._connect()
+        self._adopt_old_stores()
+        if self.mode == "google_sheet":
+            self._import_local_file()
         threading.Thread(target=self._loop, daemon=True).start()
+
+    # ---------- carry rows over from an older running version ----------
+    def _adopt_old_stores(self):
+        """After a code update the old logger object can still be alive in memory holding rows it
+        failed to write. Take those rows over so nothing is lost."""
+        import gc
+        for obj in gc.get_objects():
+            try:
+                if type(obj).__name__ != "_Store" or type(obj) is type(self) or not hasattr(obj, "dirty"):
+                    continue
+                with obj.lock:
+                    old, obj.dirty = dict(obj.dirty), {}
+                with self.lock:
+                    for uid, row in old.items():
+                        self.dirty.setdefault(uid, _fit(row))
+            except Exception:
+                pass
+
+    def _import_local_file(self):
+        """When the Google Sheet is connected, copy any rows saved locally before that into the sheet."""
+        try:
+            if not os.path.exists(LOCAL_FILE):
+                return
+            df = pd.read_excel(LOCAL_FILE, dtype=object).fillna("").reindex(columns=COLUMNS).fillna("")
+            with self.lock:
+                for _, r in df.iterrows():
+                    uid = str(r["user_id"])
+                    if uid and uid not in self.row_of:
+                        self.dirty.setdefault(uid, _fit([str(v) for v in r.tolist()]))
+        except Exception as e:
+            self.error = f"Could not copy local rows to the sheet: {e}"
 
     # ---------- backends ----------
     def _connect(self):
@@ -118,7 +159,7 @@ class _Store:
             df = df.rename(columns={"fb_prompts_dismissed": "legacy_fb_prompts_dismissed"})
         df = df.reindex(columns=COLUMNS).astype(object)
         for uid, row in batch.items():
-            row = ["" if v is None else str(v) for v in row]
+            row = [str(v) for v in _fit(row)]
             if (df["user_id"] == uid).any():
                 df.loc[df["user_id"] == uid, COLUMNS] = row
             else:
@@ -140,13 +181,22 @@ class _Store:
                     self.dirty.setdefault(uid, row)
 
     def _loop(self):
+        last_try = time.time()
         while True:
             time.sleep(FLUSH_EVERY_SEC)
+            if time.time() - self.started < 600:   # first 10 min after an update: keep collecting stuck rows
+                self._adopt_old_stores()
+            if self.mode == "local" and time.time() - last_try > 60:  # Sheet added in Secrets later? connect then
+                last_try = time.time()
+                self._connect()
+                if self.mode == "google_sheet":
+                    self.error = ""
+                    self._import_local_file()
             self.flush()
 
     def queue(self, uid, row):
         with self.lock:
-            self.dirty[uid] = row
+            self.dirty[uid] = _fit(row)
 
     def read_all(self) -> pd.DataFrame:
         self.flush()
@@ -156,12 +206,24 @@ class _Store:
             df = pd.read_excel(LOCAL_FILE, dtype=object).fillna("")
         else:
             df = pd.DataFrame(columns=COLUMNS)
-        return df.reindex(columns=COLUMNS)
+        df = df.reindex(columns=COLUMNS)
+        with self.lock:   # include rows not written yet, so the download never misses anyone
+            pending = {uid: _fit(row) for uid, row in self.dirty.items()}
+        if pending:
+            df = df[~df["user_id"].astype(str).isin(pending.keys())]
+            df = pd.concat([df, pd.DataFrame([[str(v) for v in r] for r in pending.values()], columns=COLUMNS)],
+                           ignore_index=True)
+        return df
 
 
 @st.cache_resource
-def get_store():
+def _store_v3():
+    # Versioned name so a code update always creates a fresh logger (the old one's rows are adopted).
     return _Store()
+
+
+def get_store():
+    return _store_v3()
 
 
 class _ReviewStore:
