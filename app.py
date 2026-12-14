@@ -1584,7 +1584,7 @@ def page_feedback():
                        help="Choose one rating from 1 (never) to 5 (definitely).")
         fav = st.selectbox("Favourite feature", FEATURES, index=None, placeholder="Choose a feature", key="fb_fav",
                            help="Choose the feature you like most.")
-        liked = st.multiselect("What did you like? (pick as many as you want, optional)", FEATURES, key="fb_liked",
+        liked = st.multiselect("What did you like? (pick as many as you want)", FEATURES, key="fb_liked",
                                placeholder="Choose everything you liked")
         st.markdown("**Rate each part** (1 = not useful, 5 = very useful)")
         set_limit_rating = st.radio("💰 Set your limit (budgets, all-in prices)", scale, index=None, horizontal=True,
@@ -1605,6 +1605,7 @@ def page_feedback():
         missing = [label for label, answer in [
             ("How likely you are to use it", use),
             ("Favourite feature", fav),
+            ("What did you like", liked or None),
             ("Set your limit rating", set_limit_rating),
             ("Pick with confidence rating", r2),
             ("Cheapest way rating", r3),
