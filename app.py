@@ -168,10 +168,9 @@ def campus_settings():
     """Change campus (shown on the Budget & settings page)."""
     current_index = COLLEGES.index(S.college) if S.college in COLLEGES else 0
     chosen = st.selectbox("Your college", COLLEGES, index=current_index, key="change_college",
-                          format_func=college_option_label,
                           help="Used for nearby restaurants and Campus Drop points.")
     if chosen == "Other":
-        other = st.text_input("Type your college name", value=S.other_college, max_chars=80, key="change_other_college")
+        other = st.text_input("College name", value=S.other_college, max_chars=80, key="change_other_college")
         if other != S.other_college:
             S.other_college = other
             al.set_field("college", college_label(), flush=False)
@@ -222,10 +221,6 @@ def fee_breakdown(rt):
 
 
 # ------------------------------------------------------------------ pages
-def college_option_label(choice):
-    return "My college isn't listed" if choice == "Other" else choice
-
-
 def page_login():
     with st.container(key="topctl"):
         brand, ctl_theme = st.columns([4, 1.8], vertical_alignment="center")
@@ -247,26 +242,26 @@ def page_login():
     with right:
         st.markdown("<div class='hero-visual'><div class='hero-visual-label'><div><span>GOOD FOOD, CLOSE BY</span><strong>Your next campus favourite.</strong></div><span>F.F.T.</span></div></div>",
                     unsafe_allow_html=True)
-    st.markdown("<div class='prototype-note'><b>Prototype note:</b> This is a student-made concept, not the official Swiggy app. Restaurant names, prices, reviews and map pins are illustrative sample data. No real orders or payments are made. We record prototype interactions and feedback against the name you enter. Please do not enter any other personal details.</div>",
+    st.markdown("<div class='prototype-note'><b>Prototype note:</b> This is a student-made concept, not the official Swiggy app. Restaurant names, prices, reviews and map pins are illustrative sample data. No real orders or payments are made. We record prototype interactions and feedback against the nickname you choose. Please do not enter personal details.</div>",
                 unsafe_allow_html=True)
     with st.container(border=True):
         st.markdown("### Get started (takes 3 minutes)")
-        st.caption("Enter your name and campus, then try ordering a meal. Tell us what you think at the end.")
-        nick = st.text_input("Your name", max_chars=40, placeholder="e.g. Riya", key="login_name",
-                             help="Shown on any dish reviews you write.")
-        college_choice = st.selectbox("Your college", ["Select a college"] + COLLEGES, key="login_college",
-                                      format_func=college_option_label,
-                                      help="This helps show nearby restaurants and campus drop points.")
-        other_college = ""
-        if college_choice == "Other":
-            other_college = st.text_input("Type your college name", max_chars=80, placeholder="Your college",
-                                          key="login_other_college")
-        agree = st.checkbox("I understand this is a prototype and agree to my taps and feedback being recorded",
-                            key="login_agree", help="Your name, taps and feedback are stored for prototype research.")
-        ok = st.button("Continue to Food For Thought →", type="primary", key="login_continue")
+        st.caption("Pick a nickname and your campus, then try ordering a meal. Tell us what you think at the end.")
+        with st.form("login", border=False):
+            nick = st.text_input("Pick a nickname", max_chars=24, placeholder="e.g. hostel_hungry",
+                                 help="Use a nickname, not your real name.")
+            college_choice = st.selectbox("Your college", ["Select a college"] + COLLEGES,
+                                          help="This helps show nearby restaurants and campus drop points.")
+            other_college = ""
+            if college_choice == "Other":
+                other_college = st.text_input("College name", max_chars=80, placeholder="Enter your college",
+                                              help="Enter the college or campus you attend.")
+            agree = st.checkbox("I understand this is a prototype and agree to my taps and feedback being recorded",
+                                help="Your nickname, taps and feedback are stored for prototype research.")
+            ok = st.form_submit_button("Continue to Food For Thought →", type="primary")
     if ok:
         if not nick.strip():
-            st.error("Please enter your name.")
+            st.error("Please enter a nickname.")
         elif college_choice == "Select a college":
             st.error("Please select your college.")
         elif college_choice == "Other" and not other_college.strip():
@@ -879,7 +874,7 @@ def page_dish_reviews():
         st.button("Continue", key="dish_reviews_empty_continue", on_click=go, args=("thanks",), type="primary")
         return
 
-    st.info("Your name and review will be public on the dish page.")
+    st.info("Your nickname and review will be public on the dish page.")
     review_keys = {}
     with st.form("dish_reviews_form", border=False):
         for dish_id in dishes:
@@ -1589,8 +1584,6 @@ def page_feedback():
                        help="Choose one rating from 1 (never) to 5 (definitely).")
         fav = st.selectbox("Favourite feature", FEATURES, index=None, placeholder="Choose a feature", key="fb_fav",
                            help="Choose the feature you like most.")
-        liked = st.multiselect("What did you like? (pick as many as you want, optional)", FEATURES, key="fb_liked",
-                               placeholder="Choose everything you liked")
         st.markdown("**Rate each part** (1 = not useful, 5 = very useful)")
         set_limit_rating = st.radio("💰 Set your limit (budgets, all-in prices)", scale, index=None, horizontal=True,
                                     key="fb_set_limit", help="Rate the budget and clear-pricing features.")
@@ -1623,8 +1616,7 @@ def page_feedback():
                fb_would_use_1to5=use, fb_favourite_feature=fav, fb_rate_set_limit=set_limit_rating, fb_rate_pick_confidence=r2,
                fb_rate_cheapest_way=r3, fb_rate_better_together=r4, fb_would_recommend=rec,
                fb_missing_or_comment=comment.strip(),
-               feedback_submitted_ist=al._now().strftime("%Y-%m-%d %H:%M:%S"), fb_source="full form",
-               fb_liked_features="; ".join(liked))
+               feedback_submitted_ist=al._now().strftime("%Y-%m-%d %H:%M:%S"), fb_source="full form")
         S.feedback_done = True
         S.feedback_required = False
         S.feedback_form_open = False
