@@ -38,7 +38,7 @@ COLUMNS = [
     "fb_would_use_1to5", "fb_favourite_feature", "fb_rate_set_limit", "fb_rate_pick_confidence",
     "fb_rate_cheapest_way", "fb_rate_better_together", "fb_would_recommend", "fb_missing_or_comment",
     "feedback_submitted_ist", "activity_trail", "fb_source", "fb_prompts_shown", "legacy_fb_prompts_dismissed",
-    "college", "dish_reviews",
+    "college", "dish_reviews", "fb_liked_features",
 ]
 LIST_FIELDS = {"screens_visited", "search_queries", "example_chips_tapped", "dishes_viewed", "portions_chosen",
                "items_added", "routes_chosen", "campus_drop_slots", "group_items"}
