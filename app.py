@@ -546,8 +546,7 @@ def page_home():
     next_drop_text = slot_text(next_slots[0][0], next_slots[0][1], now()) if next_slots else "soon"
 
     def focus_search_card():
-        S._scroll_search = True
-        go("home")
+        run_home_search("asap", None, 150, 1, 2.0, False)
 
     def render_tile(col, key, title, icon, line, page, badge=False):
         with col:
@@ -2012,10 +2011,7 @@ def page_admin():
 
 # ------------------------------------------------------------------ feedback nudges
 def feedback_nudges():
-    if S.feedback_done or S.feedback_required or S.page in ("login", "order_done", "feedback", "dish_reviews"):
-        return
-    with st.container(key="fbbar"):
-        st.button("Rate this idea · takes 30 sec", key="fbbar_btn", icon=nav_icon("feedback"), on_click=go, args=("feedback",))
+    return
 
 
 # ------------------------------------------------------------------ router

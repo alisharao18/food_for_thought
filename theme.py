@@ -277,8 +277,11 @@ select:-webkit-autofill, select:-webkit-autofill:focus, select:-webkit-autofill:
  .food-photo{height:125px!important}
  .st-key-navbar{position:fixed!important;bottom:0!important;left:0!important;right:0!important;top:auto!important;
    margin:0!important;border-radius:0!important;border-left:0!important;border-right:0!important;border-bottom:0!important;
-   padding:8px 8px max(8px,env(safe-area-inset-bottom))!important;overflow-x:visible!important;}
- .st-key-navbar button{font-size:12px!important;padding:.4rem .45rem!important;}
+   padding:8px 8px max(10px,env(safe-area-inset-bottom))!important;overflow-x:auto!important;}
+ .st-key-navbar div[data-testid="stHorizontalBlock"] {flex-wrap:nowrap!important;gap:8px!important;align-items:center;}
+ .st-key-navbar button{font-size:13px!important;min-height:3rem!important;padding:.55rem .6rem!important;
+   gap:6px!important;}
+ .st-key-navbar div[data-testid="stColumn"], .st-key-navbar div[data-testid="column"] {flex:0 0 auto!important;width:auto!important;}
  .st-key-fbbar{bottom:9rem!important;padding:8px 12px max(10px,env(safe-area-inset-bottom))!important;}
  iframe{max-width:100%!important}
  /* Stack login hero and topctl columns on phones */
