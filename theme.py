@@ -4,26 +4,6 @@ Every colour in the app's CSS comes from a CSS variable, so switching theme only
 Selectors target Streamlit's stable data-testid attributes, so they also work for buttons with help tooltips."""
 
 THEMES = {
-    "dark": {
-        "scheme": "dark",
-        "bg": "#0b0b0c", "bg-2": "#0e0e10", "glow": "rgba(252,128,25,.10)",
-        "panel": "#141416", "card-a": "rgba(24,24,27,.96)", "card-b": "rgba(16,16,18,.96)",
-        "line": "#29292d", "line-strong": "#3a3a3f",
-        "ink": "#f5f3ef", "ink-2": "#b5b2ac", "muted": "#a5a19b", "label": "#d0cdc7",
-        "accent": "#fc8019", "accent-hover": "#ff9a45", "on-accent": "#0b0b0c",
-        "btn-bg": "#19191c", "btn-ink": "#f2f0ec", "btn-border": "#3a3a3f", "btn-hover-bg": "#24201e",
-        "input-bg": "#101012", "input-ink": "#f5f3ef", "input-border": "#37373c", "placeholder": "#77736d",
-        "menu-bg": "#19191c", "menu-hover": "#2a2220", "track": "#2a2a2e",
-        "chip-bg": "#21140f", "chip-ink": "#ff8a68", "chip-border": "#512719",
-        "g-bg": "#102018", "g-ink": "#8ed5a7", "g-border": "#244a32",
-        "r-bg": "#241211", "r-ink": "#ff9c8a", "r-border": "#54241e",
-        "b-bg": "#151a20", "b-ink": "#a9c5df", "b-border": "#293c50",
-        "save": "#8ed5a7",
-        "banner-bg": "#1a120f", "banner-border": "#512719", "banner-ink": "#d9c7be",
-        "nav-bg": "rgba(11,11,12,.92)", "nav-ink": "#b0aca6", "fbbar-bg": "#101012",
-        "tile-bg": "rgba(20,20,22,.8)", "note-bg": "rgba(252,128,25,.07)", "note-border": "#49301f",
-        "note-ink": "#d9c8ba", "alert-bg": "#17171a", "shadow": "rgba(0,0,0,.36)",
-    },
     "light": {
         "scheme": "light",
         "bg": "#faf7f3", "bg-2": "#fffdfb", "glow": "rgba(252,128,25,.12)",
@@ -127,6 +107,23 @@ div[data-testid="stForm"] {width:100%;max-width:100%;margin:0 auto;}
 [data-testid="stTimeInputTimeDisplay"] span, [data-testid="stTimeInputTimeDisplay"] input {color:var(--input-ink)!important;-webkit-text-fill-color:var(--input-ink)!important;}
 [data-testid="stTimeInputTimeDisplay"] input {background:transparent!important;}
 input::placeholder, textarea::placeholder {color:var(--placeholder)!important;-webkit-text-fill-color:var(--placeholder)!important;opacity:1;}
+
+/* Autofill: keep typed text visible in both themes */
+input:-webkit-autofill, input:-webkit-autofill:focus, input:-webkit-autofill:hover,
+textarea:-webkit-autofill, textarea:-webkit-autofill:focus, textarea:-webkit-autofill:hover,
+select:-webkit-autofill, select:-webkit-autofill:focus, select:-webkit-autofill:hover {
+  -webkit-text-fill-color: var(--input-ink)!important;
+  caret-color: var(--input-ink)!important;
+  background: var(--input-bg)!important;
+  border-color: var(--input-border)!important;
+  -webkit-box-shadow: 0 0 0 1000px var(--input-bg) inset!important;
+}
+[data-testid="stTextInput"] input:focus, [data-testid="stNumberInput"] input:focus,
+[data-testid="stTextArea"] textarea:focus, [data-testid="stTimeInput"] input:focus,
+[data-testid="stDateInput"] input:focus {
+  border-color: var(--accent)!important;
+  box-shadow: 0 0 0 3px var(--glow)!important;
+}
 [data-testid="stNumberInputStepDown"], [data-testid="stNumberInputStepUp"] {background:var(--input-bg)!important;color:var(--input-ink)!important;}
 [data-testid="stNumberInputContainer"] {border-color:var(--input-border)!important;}
 [data-baseweb="popover"] ul, [data-baseweb="popover"] [role="listbox"], [data-baseweb="menu"],
@@ -284,6 +281,12 @@ input::placeholder, textarea::placeholder {color:var(--placeholder)!important;-w
  .st-key-navbar button{font-size:12px!important;padding:.4rem .45rem!important;}
  .st-key-fbbar{bottom:9rem!important;padding:8px 12px max(10px,env(safe-area-inset-bottom))!important;}
  iframe{max-width:100%!important}
+ /* Stack login hero and topctl columns on phones */
+ .st-key-login_hero div[data-testid="stHorizontalBlock"] {flex-direction:column!important;gap:.8rem!important;align-items:flex-start!important;}
+ .st-key-login_hero div[data-testid="stColumn"] {width:100%!important;flex:none!important;min-width:0!important;}
+ .st-key-topctl div[data-testid="stHorizontalBlock"] {flex-direction:column!important;gap:.6rem!important;align-items:flex-start!important;}
+ .st-key-topctl div[data-testid="stColumn"] {width:100%!important;flex:none!important;min-width:0!important;}
+ .st-key-topctl div[data-testid="stColumn"]:first-child {flex:none!important;}
 }
 @media(max-width:520px){.food-photo-row{grid-template-columns:1fr}.food-photo:nth-child(2){display:none}}
 @media(hover:none){.food-photo:hover:before{transform:none}}
@@ -300,7 +303,7 @@ def _expand(css: str, token: str, selectors: str) -> str:
 BASE_CSS = _expand(_expand(BASE_CSS, "BTN_SECONDARY", BTN_SECONDARY), "BTN_PRIMARY", BTN_PRIMARY)
 
 
-def theme_css(name: str) -> str:
-    t = THEMES.get(name, THEMES["dark"])
+def theme_css(name: str = "light") -> str:
+    t = THEMES.get(name, THEMES["light"])
     variables = ";".join(f"--{k}:{v}" for k, v in t.items() if k != "scheme")
     return f"<style>:root{{color-scheme:{t['scheme']};{variables}}}{BASE_CSS}</style>"

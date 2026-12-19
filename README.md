@@ -20,7 +20,7 @@ saved separately, one review per row in the Sheet's `reviews` tab.
 | 2. Pick with confidence | Student ratings and reviews, half or full portions, hangout tables with café slow-hour student prices |
 | 3. Cheapest way | For every dish: regular delivery vs **Campus Drop** (batched slot to a campus drop point) vs **pick up** vs **dine in**, with the cheapest highlighted and the savings shown |
 | 4. Better together | First choose **Dine out together** (one restaurant and table time, no delivery/platform/packaging fees) or **Order separately** (pickup with no slot, or Campus Drop with one shared slot and a required campus drop point). Only dishes available in the chosen time window are listed; fees are split fairly, and only your share counts toward your monthly budget. |
-| Light / dark mode | A **Dark mode** switch at the top of every screen (and on the sign-in page) swaps the whole app between dark and light themes. The Food Map's tile style follows the chosen theme by default. |
+| Light / dark mode | Light mode only. The app uses a single light theme on every screen and the Food Map. |
 | Navigation and help | A sticky navigation bar shows Home, Campus Drop, Friends, Map and Cart, with a More menu for Budget, Weekly plan, Feedback and How it works. A context strip shows your drop point, the next Campus Drop slot and budget left. Each screen opens with a title and a plain-language instruction, and inputs carry help tooltips. |
 | Feedback | After the first order, **Continue** opens the full required feedback form and other navigation returns to it until submission. Ratings and choices are required; the comment is optional. Optional per-dish reviews follow; the review form explains that the nickname and review are public. Reviews are shared across users and cached on dish pages for about 30 seconds. The sticky **"Rate this idea"** bar stays until feedback is submitted. Feedback is requested at most once per session. |
 
@@ -29,10 +29,10 @@ saved separately, one review per row in the Sheet's `reviews` tab.
 - **Type sizes:** every label is at least 12px and body or subtext is at least 13px, so nothing is hard to read on a phone.
 - **Focus rings:** buttons and inputs show a visible outline when reached by keyboard or tap.
 - **No colour alone:** every coloured chip and tag carries readable text, so meaning is not conveyed by colour only.
-- **Contrast:** muted and navigation-ink text meet WCAG AA against the background in both light and dark themes.
+- **Contrast:** muted and navigation-ink text meet WCAG AA against the background in the light theme.
 - **Fonts:** one display font (Playfair Display) for headings and one body font (Manrope); no other type families are mixed in.
 - **Spacing:** sections use consistent spacing, each screen opens with a title and plain-language instruction, and there is one main heading style per page.
-- **Responsive:** checked at 390px, 768px and 1280px widths in light and dark themes so the nav bar, context strip and feedback bar do not stack awkwardly.
+- **Responsive:** checked at 390px, 768px and 1280px widths in the light theme so the nav bar, context strip and feedback bar do not stack awkwardly.
 
 "Campus Drop" means many orders, one rider, delivered at a fixed time to a campus point. **All-in** prices include all fees
 and taxes; a **half portion** is a smaller serving, and a **slow-hour price** is a lower price offered during quieter café hours.
@@ -46,7 +46,7 @@ app.py                  # all screens
 logic.py                # pricing, routes, group availability and bills, monthly budget, weekly plan
 data.py                 # fictional restaurants, dishes, reviews, slots
 activity_log.py         # user activity and shared reviews to Google Sheet (or local files)
-theme.py                # light and dark theme colours + all app CSS
+theme.py                # light theme colours + all app CSS
 requirements.txt
 .streamlit/config.toml  # Swiggy-orange theme
 .streamlit/secrets.toml.example
@@ -125,7 +125,7 @@ Swiggy's MCP tools (restaurant and menu search, cart, slots, checkout) to turn
 
 ## Campus Food Map (demo)
 
-The app includes a refined dark-theme interface and an interactive map under **Food Map** in the navigation. The landing and home screens use editorial food imagery loaded from Unsplash (an internet connection is required for those remote images). It supports the four sample campuses listed in the college selector and filters by cuisine, campus radius and open-now status. Restaurant pins show sample menu starting prices and a menu snapshot.
+The app includes a refined light-theme interface and an interactive map under **Food Map** in the navigation. The landing and home screens use editorial food imagery loaded from Unsplash (an internet connection is required for those remote images). It supports the four sample campuses listed in the college selector and filters by cuisine, campus radius and open-now status. Restaurant pins show sample menu starting prices and a menu snapshot.
 
 **Important demo-data note:** restaurant names, menus, ratings and distances are fictional sample data. Map pins are illustrative placements around the selected campus based on the sample distance values; they are not verified restaurant addresses or live business listings. Replace these with verified restaurant coordinates and current menu data before presenting the map as a real-world locator. Map tiles require an internet connection.
 

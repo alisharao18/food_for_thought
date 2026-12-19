@@ -32,7 +32,7 @@ def init_state():
              drop_slot=None,
              only_in_budget=False, group=None, last_saved=0, feedback_done=False, feedback_required=False,
              feedback_form_open=False, search_filters=None, walkthrough_completed=False,
-             walkthrough_step=0, walkthrough_return="home", search_mode="solo", search_people=2, theme="dark",
+             walkthrough_step=0, walkthrough_return="home", search_mode="solo", search_people=2,
              features_seen=set(), hide_checklist=False, last_order=None)
     for k, v in d.items():
         st.session_state.setdefault(k, v)
@@ -42,17 +42,7 @@ init_state()
 if st.session_state.orders and not st.session_state.feedback_done:
     st.session_state.feedback_required = True
 S = st.session_state
-st.markdown(theme_css(S.theme), unsafe_allow_html=True)
-
-
-def _apply_theme_toggle(key):
-    S.theme = "dark" if st.session_state.get(key) else "light"
-    al.log("change_theme", S.theme)
-
-
-def theme_switch(key):
-    st.toggle("Dark mode", value=S.theme == "dark", key=key, on_change=_apply_theme_toggle, args=(key,),
-              help="Switch between dark and light mode.")
+st.markdown(theme_css(), unsafe_allow_html=True)
 
 
 if (S.nickname and not S.walkthrough_completed and not S.feedback_required
@@ -156,15 +146,13 @@ def topbar(subtitle=None):
         tick = " <span class='chip g'>Verified</span>" if S.verified else ""
         who = f"Hi {html.escape(S.nickname)}{tick} · {html.escape(college_label())}"
     with st.container(key="topctl"):
-        brand, ctl_help, ctl_theme = st.columns([5, 0.7, 1.4], vertical_alignment="center")
+        brand, ctl_help = st.columns([5, 0.7], vertical_alignment="center")
     brand.markdown(f"<div class='topbar'><div><div class='t'>Food For Thought <span class='pill'>prototype</span></div>"
                    f"<div class='s'>{who}</div></div></div>", unsafe_allow_html=True)
     with ctl_help:
         if S.page not in ("login", "verify", "walkthrough"):
             st.button("Help", key="walkthrough_help", icon=nav_icon("help"), help="How this app works",
                       on_click=open_walkthrough)
-    with ctl_theme:
-        theme_switch("theme_toggle")
     if subtitle:
         st.caption(subtitle)
 
@@ -295,12 +283,11 @@ def fee_breakdown(rt):
 # ------------------------------------------------------------------ pages
 def page_login():
     with st.container(key="topctl"):
-        brand, ctl_theme = st.columns([4, 1.8], vertical_alignment="center")
+        brand = st.container()
     brand.markdown("<div class='topbar'><div><div class='t'>Food For Thought <span class='pill'>prototype</span></div>"
                    "<div class='s'>A student food app concept for Swiggy</div></div></div>", unsafe_allow_html=True)
-    with ctl_theme:
-        theme_switch("theme_toggle_login")
-    left, right = st.columns([1.05, .95], gap="large", vertical_alignment="center")
+    with st.container(key="login_hero"):
+        left, right = st.columns([1.05, .95], gap="large", vertical_alignment="center")
     with left:
         st.markdown("<div class='hero-kicker'>THE CAMPUS FOOD EXPERIENCE</div>"
                     "<div class='hero-title'>Good food.<br><em>Smarter</em> spending.</div>"
@@ -1802,9 +1789,6 @@ def render_demo_map(centre):
 
     # OpenStreetMap tiles need no API key (CARTO tiles now show an "API KEY REQUIRED" watermark).
     demo_map = folium.Map(location=centre, zoom_start=15, tiles="OpenStreetMap", control_scale=True)
-    if S.theme == "dark":
-        demo_map.get_root().header.add_child(folium.Element(
-            "<style>.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) saturate(.6);}</style>"))
     folium.Marker(location=centre, tooltip="Selected campus",
                   icon=folium.Icon(color="orange", icon="graduation-cap", prefix="fa")).add_to(demo_map)
     for rid, rest, cheapest, _ in candidates:
@@ -1870,12 +1854,9 @@ def page_map():
         return
 
     centre = CAMPUS_MAP_CENTRES.get(S.college, CAMPUS_MAP_CENTRES["NMIMS MPSTME (Vile Parle)"])
-    f1, f2 = st.columns([1, 1])
-    radius = f1.selectbox("Search radius", [500, 1000, 1500, 2000, 3000], index=3,
+    radius = st.selectbox("Search radius", [500, 1000, 1500, 2000, 3000], index=3,
                           format_func=lambda x: f"Within {x/1000:g} km", key="map_radius_real",
                           on_change=lambda: S.update(map_show=PLACES_PAGE))
-    map_style = f2.selectbox("Map style", ["Light", "Dark"], index=0 if S.theme == "light" else 1,
-                             key=f"map_style_real_{S.theme}")
     st.caption("Campus centre is an approximate reference point. Restaurant listings depend on OpenStreetMap coverage and may be incomplete or outdated.")
 
     with st.spinner("Finding nearby food places…"):
@@ -1885,12 +1866,7 @@ def page_map():
         st.warning("Live nearby-place data could not be loaded right now. Check your internet connection and try again. The demo restaurant list is still available below, but its pins are illustrative—not real addresses.")
     else:
         st.markdown(f"<span class='chip g'>LIVE OSM RESULTS</span> <span class='sub'>{len(real_places)} named places found · refreshes every 15 minutes</span>", unsafe_allow_html=True)
-        # OpenStreetMap tiles need no API key (CARTO tiles now show an "API KEY REQUIRED" watermark).
-        # Dark style = the same tiles with a CSS invert filter, like the demo map.
         map_obj = folium.Map(location=centre, zoom_start=16, tiles="OpenStreetMap", control_scale=True)
-        if map_style == "Dark":
-            map_obj.get_root().header.add_child(folium.Element(
-                "<style>.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) saturate(.6);}</style>"))
         folium.Circle(location=centre, radius=radius, color="#fc8019", weight=2,
                       fill=True, fill_opacity=.035, tooltip=f"{radius} m search radius").add_to(map_obj)
         folium.Marker(location=centre, tooltip="Selected campus",
