@@ -6,6 +6,7 @@ import requests
 from datetime import datetime, timedelta
 
 import streamlit as st
+import streamlit.components.v1 as components
 import folium
 from streamlit_folium import st_folium
 
@@ -18,7 +19,7 @@ from logic import (best_route, cafes_for_hangout, group_available_slots, group_e
                    clock_text, days_left_in_month, monthly_budget_overage, slot_text, upcoming_slots,
                    week_plan, is_open)
 
-st.set_page_config(page_title="Food For Thought · Campus food studio", page_icon="🍽️", layout="wide",
+st.set_page_config(page_title="Food For Thought · Campus food studio", page_icon=":material/restaurant:", layout="wide",
                    initial_sidebar_state="collapsed")
 
 
@@ -28,10 +29,11 @@ def init_state():
     d = dict(page="login", nickname="", verified=False, query="", parsed=None, sel=None, cart=[], orders=[],
              month_budget=4000, already_spent=0, college="", other_college="",
              drop_point=COLLEGE_DROP_POINTS["NMIMS MPSTME (Vile Parle)"][1], demo_hour=None,
+             drop_slot=None,
              only_in_budget=False, group=None, last_saved=0, feedback_done=False, feedback_required=False,
              feedback_form_open=False, search_filters=None, walkthrough_completed=False,
              walkthrough_step=0, walkthrough_return="home", search_mode="solo", search_people=2, theme="dark",
-             last_order=None)
+             features_seen=set(), hide_checklist=False, last_order=None)
     for k, v in d.items():
         st.session_state.setdefault(k, v)
 
@@ -49,7 +51,7 @@ def _apply_theme_toggle(key):
 
 
 def theme_switch(key):
-    st.toggle("🌙 Dark", value=S.theme == "dark", key=key, on_change=_apply_theme_toggle, args=(key,),
+    st.toggle("Dark mode", value=S.theme == "dark", key=key, on_change=_apply_theme_toggle, args=(key,),
               help="Switch between dark and light mode.")
 
 
@@ -67,6 +69,8 @@ def go(page, **kw):
     S.page = page
     for k, v in kw.items():
         S[k] = v
+    if page in ("drop", "group", "map", "plan", "budget", "results"):
+        S.features_seen.add(page)
     al.log("open_screen", page, screens_visited=page)
 
 
@@ -149,15 +153,16 @@ def college_label():
 def topbar(subtitle=None):
     who = ""
     if S.nickname:
-        tick = " ✅" if S.verified else ""
+        tick = " <span class='chip g'>Verified</span>" if S.verified else ""
         who = f"Hi {html.escape(S.nickname)}{tick} · {html.escape(college_label())}"
     with st.container(key="topctl"):
-        brand, ctl_help, ctl_theme = st.columns([4, 0.6, 1.8], vertical_alignment="center")
-    brand.markdown(f"<div class='topbar'><div><div class='t'>🍽️ Food For Thought <span class='pill'>prototype</span></div>"
+        brand, ctl_help, ctl_theme = st.columns([5, 0.7, 1.4], vertical_alignment="center")
+    brand.markdown(f"<div class='topbar'><div><div class='t'>Food For Thought <span class='pill'>prototype</span></div>"
                    f"<div class='s'>{who}</div></div></div>", unsafe_allow_html=True)
     with ctl_help:
         if S.page not in ("login", "verify", "walkthrough"):
-            st.button("?", key="walkthrough_help", help="How this app works", on_click=open_walkthrough)
+            st.button("Help", key="walkthrough_help", icon=nav_icon("help"), help="How this app works",
+                      on_click=open_walkthrough)
     with ctl_theme:
         theme_switch("theme_toggle")
     if subtitle:
@@ -192,14 +197,81 @@ def cart_label():
     return f"Cart ({count})" if count else "Cart"
 
 
+
+
+def nav_icon(name):
+    """Material icon shortcode for a named action, defined in one place."""
+    return {
+        "home": ":material/home:",
+        "map": ":material/map:",
+        "group": ":material/group:",
+        "budget": ":material/account_balance_wallet:",
+        "cart": ":material/shopping_cart:",
+        "feedback": ":material/rate_review:",
+        "search": ":material/search:",
+        "weekly_plan": ":material/calendar_month:",
+        "arrow_back": ":material/arrow_back:",
+        "arrow_forward": ":material/arrow_forward:",
+        "add": ":material/add:",
+        "check_circle": ":material/check_circle:",
+        "close": ":material/close:",
+        "local_dining": ":material/local_dining:",
+        "local_shipping": ":material/local_shipping:",
+        "drop": ":material/local_shipping:",
+        "location_on": ":material/location_on:",
+        "schedule": ":material/schedule:",
+        "menu": ":material/menu:",
+        "help": ":material/help:",
+    }.get(name, "")
+
+
 def navbar():
     with st.container(key="navbar"):
         cols = st.columns(6)
-        items = [("🏠 Home", "home"), ("🗺️ Map", "map"), ("👥 Group", "group"),
-                 ("💰 Budget", "budget"), ("🛒 " + cart_label(), "cart"), ("⭐ Feedback", "feedback")]
-        for c, (label, page) in zip(cols, items):
+        primary = [
+            ("Home", "home", nav_icon("home")),
+            ("Campus Drop", "drop", nav_icon("drop")),
+            ("Friends", "group", nav_icon("group")),
+            ("Map", "map", nav_icon("map")),
+            (cart_label(), "cart", nav_icon("cart")),
+        ]
+        for c, (label, page, icon) in zip(cols[:5], primary):
             active = S.page == page or (page == "group" and S.page == "hangout")
-            c.button(label, key=f"nav_{page}", on_click=go, args=(page,), type="primary" if active else "secondary")
+            c.button(label, key=f"nav_{page}", icon=icon, on_click=go, args=(page,),
+                     type="primary" if active else "secondary")
+        with cols[5]:
+            with st.popover("More", icon=nav_icon("menu"), key="nav_more"):
+                st.caption("More")
+                for label, page, icon in [
+                    ("Budget", "budget", nav_icon("budget")),
+                    ("Weekly plan", "plan", nav_icon("weekly_plan")),
+                    ("Feedback", "feedback", nav_icon("feedback")),
+                    ("How it works", "walkthrough", nav_icon("help")),
+                ]:
+                    active = S.page == page or (page == "group" and S.page == "hangout")
+                    st.button(label, key=f"nav_{page}_more", icon=icon, on_click=go, args=(page,),
+                              type="primary" if active else "secondary")
+
+
+def context_strip():
+    """One compact row of 3 tappable context chips: drop point, next slot, budget left."""
+    now_dt = now()
+    slots = upcoming_slots(now_dt, 10, 1)
+    if slots:
+        slot_label, slot_dt = slots[0]
+        next_drop = slot_text(slot_label, slot_dt, now_dt)
+    else:
+        next_drop = "No more drops today"
+    left = S.month_budget - month_spent()
+    with st.container(key="contextstrip"):
+        cols = st.columns(3)
+        c, n, b = cols
+        c.button(f"Delivering to: {html.escape(S.drop_point)}", key="ctx_drop_to",
+                 icon=nav_icon("location_on"), on_click=go, args=("drop",), width="stretch", type="secondary")
+        n.button(f"Next drop: {next_drop}", key="ctx_drop_next",
+                 icon=nav_icon("schedule"), on_click=go, args=("drop",), width="stretch", type="secondary")
+        b.button(f"Budget left: {rupees(left)}", key="ctx_budget",
+                 icon=nav_icon("account_balance_wallet"), on_click=go, args=("budget",), width="stretch", type="secondary")
 
 
 def budget_meter():
@@ -210,7 +282,7 @@ def budget_meter():
     if left < 0:
         st.markdown(f"<span class='chip r'>Over monthly budget by {rupees(-left)}</span>", unsafe_allow_html=True)
     elif pct >= 0.8:
-        st.markdown("<span class='chip r'>⚠️ You've used 80%+ of this month's food budget</span>", unsafe_allow_html=True)
+        st.markdown("<span class='chip r'>You've used 80%+ of this month's food budget</span>", unsafe_allow_html=True)
 
 
 def fee_breakdown(rt):
@@ -224,7 +296,7 @@ def fee_breakdown(rt):
 def page_login():
     with st.container(key="topctl"):
         brand, ctl_theme = st.columns([4, 1.8], vertical_alignment="center")
-    brand.markdown("<div class='topbar'><div><div class='t'>🍽️ Food For Thought <span class='pill'>prototype</span></div>"
+    brand.markdown("<div class='topbar'><div><div class='t'>Food For Thought <span class='pill'>prototype</span></div>"
                    "<div class='s'>A student food app concept for Swiggy</div></div></div>", unsafe_allow_html=True)
     with ctl_theme:
         theme_switch("theme_toggle_login")
@@ -258,7 +330,7 @@ def page_login():
                                               help="Enter the college or campus you attend.")
             agree = st.checkbox("I understand this is a prototype and agree to my taps and feedback being recorded",
                                 help="Your name, taps and feedback are stored for prototype research.")
-            ok = st.form_submit_button("Continue to Food For Thought →", type="primary")
+            ok = st.form_submit_button("Continue to Food For Thought", type="primary")
     if ok:
         if not nick.strip():
             st.error("Please enter your name.")
@@ -282,56 +354,82 @@ def page_login():
 
 def page_verify():
     topbar()
-    st.markdown("### Welcome! Here's how it works")
-    for icon, title, text in WALKTHROUGH_STEPS:
-        st.markdown(f"{icon} **{title}** — {text}")
-    with st.container(border=True):
-        st.markdown("🎓 **Verify you're a student** (simulated, nothing is uploaded)")
+    page_intro("Verify your student status", "Simulated verification — nothing is uploaded. Verified students get student prices, Campus Drop and a verified mark on reviews.")
+    with st.container(border=True, key="verify_card"):
+        st.markdown("## Verify your student status (simulated)")
         st.caption("In the real app you'd verify once with your college email. Verified students get student prices, "
-                   "Campus Drop and a ✅ on their reviews.")
+                   "Campus Drop and a verified mark on their reviews.")
+        st.markdown("A short tour follows.")
         c1, c2 = st.columns(2)
-        if c1.button("✅ Verify & start", type="primary", key="verify_btn"):
+        if c1.button("Verify & start", type="primary", icon=nav_icon("check_circle"), key="verify_btn"):
             S.verified = True
-            S.walkthrough_completed = True
+            S.walkthrough_completed = False
+            S.walkthrough_step = 0
             al.log("verify_student", "simulated", student_verified="yes")
-            go("home")
+            S.walkthrough_return = "home"
+            go("walkthrough")
             st.rerun()
         if c2.button("Skip for now", key="verify_skip"):
-            S.walkthrough_completed = True
+            S.verified = False
+            S.walkthrough_completed = False
+            S.walkthrough_step = 0
             al.log("verify_skipped", student_verified="skipped")
-            go("home")
+            S.walkthrough_return = "home"
+            go("walkthrough")
             st.rerun()
 
 
 WALKTHROUGH_STEPS = [
-    ("🔍", "Search by budget and time", "tell us what you want to spend and when you need food."),
-    ("🚶", "Get it the cheapest way", "we compare pickup, dine in and Campus Drop, with every fee included."),
-    ("👥", "Eat with friends", "order together from different places and split the bill automatically."),
+    ("Search by budget and time",
+     "Tell us your budget and when you need food. Every price includes all fees.",
+     ":material/search:", "home"),
+    ("Campus Drop to your hostel",
+     "Pick a time slot, choose your hostel shelf and collect your food. Cheaper than delivery. Order ahead for tomorrow.",
+     ":material/local_shipping:", "drop"),
+    ("Eat with friends",
+     "Split the bill; fees are shared fairly.",
+     ":material/group:", "group"),
+    ("Find food on the map",
+     "Real places around your campus.",
+     ":material/map:", "map"),
+    ("Stay within your budget",
+     "A monthly budget and a weekly lunch plan.",
+     ":material/account_balance_wallet:", "budget"),
 ]
 
 
 def page_walkthrough():
     topbar()
-    page_intro("How it works", "Three quick steps will help you find food and understand the budget tools.")
-    steps = [(f"{icon} {title}", text[0].upper() + text[1:]) for icon, title, text in WALKTHROUGH_STEPS]
-    step_title, explanation = steps[S.walkthrough_step]
-    st.progress((S.walkthrough_step + 1) / len(steps), text=f"Step {S.walkthrough_step + 1} of {len(steps)}")
-    with st.container(border=True):
-        st.markdown(f"#### {step_title}")
-        st.write(explanation)
-    next_col, skip_col = st.columns([2, 1])
-    if next_col.button("Next", type="primary", key="walkthrough_next", help="Go to the next guide step."):
-        if S.walkthrough_step + 1 < len(steps):
-            S.walkthrough_step += 1
+    page_intro("How it works", "A short visual tour of the main features. Skip it any time, and reopen it from Help.")
+    steps = list(WALKTHROUGH_STEPS)
+    index = max(0, min(S.walkthrough_step, len(steps) - 1))
+    title, text, icon, page = steps[index]
+    st.progress((index + 1) / len(steps), text=f"Step {index + 1} of {len(steps)}")
+    with st.container(border=True, key="walkthrough_card"):
+        st.markdown(f"## {icon}")
+        st.markdown(f"### {title}")
+        st.write(text)
+    with st.container(key="walkthrough_actions"):
+        if st.button("Try it now", key="walkthrough_try", icon=nav_icon("arrow_forward"), type="secondary",
+                    help="Finish the tour and open this feature.", width="stretch"):
+            S.walkthrough_completed = True
+            go(page)
             st.rerun()
-        else:
+        next_col, skip_col = st.columns([2, 1])
+        if next_col.button("Next", type="primary", key="walkthrough_next", help="Go to the next guide step.",
+                          width="stretch"):
+            if index + 1 < len(steps):
+                S.walkthrough_step = index + 1
+                st.rerun()
+            else:
+                S.walkthrough_completed = True
+                go(S.walkthrough_return or "home")
+                st.rerun()
+        if skip_col.button("Skip", key="walkthrough_skip", help="Close the guide and go to the app.",
+                       width="stretch"):
             S.walkthrough_completed = True
             go(S.walkthrough_return or "home")
             st.rerun()
-    if skip_col.button("Skip", key="walkthrough_skip", help="Close the guide and go to the app."):
-        S.walkthrough_completed = True
-        go(S.walkthrough_return or "home")
-        st.rerun()
 
 
 TIME_PRESETS = [("asap", "As soon as possible"), ("1h", "Within 1 hour"), ("2h", "Within 2 hours"),
@@ -408,24 +506,107 @@ def run_home_search(preset, custom, budget, people, distance, veg):
     st.rerun()
 
 
+CHECKLIST_ITEMS = [
+    ("drop", "Choose a Campus Drop slot"),
+    ("results", "Search for food"),
+    ("group", "Plan a group order"),
+    ("map", "Open the Food Map"),
+    ("plan", "Plan your week"),
+]
+
+
+def hide_checklist():
+    S.hide_checklist = True
+
+
+def open_checklist_item(key):
+    if key == "results" and not S.search_filters:
+        S._scroll_search = True
+        go("home")
+    else:
+        go(key)
+
+
+def render_checklist():
+    if S.hide_checklist:
+        return
+    with st.container(border=True, key="checklist_card"):
+        st.markdown("### Try these in the prototype")
+        done = sum(1 for key, _ in CHECKLIST_ITEMS if key in S.features_seen)
+        meta, hide = st.columns([4, 1.2])
+        meta.caption(f"{done} of 5 done")
+        if done == len(CHECKLIST_ITEMS):
+            meta.success("You've tried every headline feature. Thank you!")
+            st.button("Share feedback", key="checklist_feedback", icon=nav_icon("feedback"),
+                      on_click=go, args=("feedback",), type="primary", width="stretch")
+        hide.button("Hide", key="checklist_hide", icon=nav_icon("close"), help="Hide this checklist.",
+                    on_click=hide_checklist)
+        for key, label in CHECKLIST_ITEMS:
+            icon = ":material/check_circle:" if key in S.features_seen else ":material/radio_button_unchecked:"
+            st.button(label, key=f"checklist_{key}", icon=icon, on_click=open_checklist_item, args=(key,),
+                      type="secondary", width="stretch", help="Open this feature to try it.")
+
+
 def page_home():
     topbar()
     navbar()
+    context_strip()
     st.markdown(f"## What are you eating{', ' + html.escape(S.nickname) if S.nickname else ''}?")
     st.caption("Tell us your budget and when you need food. Every price we show includes all fees.")
     show_used_budget_banner("home_budget_update_used")
 
-    prefs = S.setdefault("home_prefs", dict(who="🙋 Just me", people=2, budget=150, when="asap",
+    next_slots = upcoming_slots(now(), 10, 1)
+    next_drop_text = slot_text(next_slots[0][0], next_slots[0][1], now()) if next_slots else "soon"
+
+    def focus_search_card():
+        S._scroll_search = True
+        go("home")
+
+    def render_tile(col, key, title, icon, line, page, badge=False):
+        with col:
+            with st.container(border=True, key=f"tile_{key}"):
+                head = f"**{title}**"
+                if badge:
+                    head += " <span class='pill'>Popular</span>"
+                st.markdown(head, unsafe_allow_html=True)
+                st.caption(line)
+                label = "Search food" if key == "find_food" else title
+                if key == "find_food":
+                    st.button(label, key=f"tile_{key}_btn", icon=icon, on_click=focus_search_card,
+                              width="stretch")
+                else:
+                    st.button(label, key=f"tile_{key}_btn", icon=icon, on_click=go, args=(page,),
+                              width="stretch")
+
+    st.markdown("#### Quick start")
+    tiles = [
+        ("campus_drop", "Campus Drop", ":material/local_shipping:",
+         f"Get food at your hostel at a fixed time. Next: {next_drop_text}", "drop", True),
+        ("find_food", "Find food", ":material/search:", "Search by budget and time", "home", False),
+        ("group", "Eat with friends", ":material/group:", "Split the bill automatically", "group", False),
+        ("map", "Food map", ":material/map:", "Find food places near campus", "map", False),
+        ("plan", "Weekly lunches", ":material/calendar_month:", "Plan five lunches within a budget", "plan", False),
+    ]
+    with st.container(key="tile_grid"):
+        row1 = st.columns(3)
+        for col, (key, title, icon, line, page, badge) in zip(row1, tiles[:3]):
+            render_tile(col, key, title, icon, line, page, badge)
+        row2 = st.columns(3)
+        for col, (key, title, icon, line, page, badge) in zip(row2, tiles[3:]):
+            render_tile(col, key, title, icon, line, page, badge)
+
+    prefs = S.setdefault("home_prefs", dict(who="Just me", people=2, budget=150, when="asap",
                                              start=None, end=None, distance=2.0, veg=False))
 
     def remember(field, key):
         prefs[field] = st.session_state[key]
 
     with st.container(border=True, key="search_card"):
-        who_options = ["🙋 Just me", "👥 Me + friends"]
+        st.markdown('<div id="home-search-card"></div>', unsafe_allow_html=True)
+        who_options = ["Just me", "Me and friends"]
         who = st.radio("Who's eating?", who_options, horizontal=True, key="home_who",
                        index=who_options.index(prefs["who"]), on_change=remember, args=("who", "home_who"))
-        S.search_mode = "solo" if who.startswith("🙋") else "friends"
+        S.search_mode = "solo" if who == "Just me" else "friends"
         people = 1
         if S.search_mode == "friends":
             people = st.number_input("How many people (including you)?", min_value=2, max_value=12, step=1,
@@ -453,32 +634,33 @@ def page_home():
         distance = st.radio("How far can you go?", distances, index=distances.index(prefs["distance"]),
                             horizontal=True, key="home_distance", format_func=lambda km: f"{km:g} km",
                             on_change=remember, args=("distance", "home_distance"))
-        veg = st.toggle("🥦 Veg only", value=prefs["veg"], key="home_veg", on_change=remember, args=("veg", "home_veg"))
-        if st.button("🔍 Search food", type="primary", key="home_search"):
+        veg = st.toggle("Veg only", value=prefs["veg"], key="home_veg", on_change=remember, args=("veg", "home_veg"))
+        if st.button("Search food", type="primary", icon=nav_icon("search"), key="home_search"):
             run_home_search(preset, custom, budget, people, distance, veg)
+
+    if S.pop("_scroll_search", False):
+        components.html(
+            '<script>setTimeout(() => { const el = document.getElementById("home-search-card"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 0);</script>',
+            height=0,
+        )
+
+    render_checklist()
 
     base = now()
     home_filters = dict(budget=None, people=1, from_dt=base,
                         to_dt=base + timedelta(hours=6), distance=2.0, veg=False)
     res, _, _ = search(home_filters, base)
-    st.markdown("### ⭐ Top picks near you")
+    st.markdown("### Top picks near you")
     st.caption("Highly rated by students, open in the next few hours. Prices are all-in.")
     if res:
         render_result_grid(res[:4], prefix="home", show_budget=False)
     else:
         st.info("Nothing nearby is open right now. Try searching for a later time.")
 
-    slots = upcoming_slots(now(), 10, 3)
-    with st.container(border=True):
-        st.markdown("**📦 Campus Drop** · many orders, one rider, delivered at a fixed time to a campus point. "
-                    "Cheaper, and no waiting at the gate.")
-        st.markdown(" ".join(f"<span class='chip b'>{slot_text(l, s, now())}</span>" for l, s in slots),
-                    unsafe_allow_html=True)
-
-    c1, c2 = st.columns(2)
-    c1.button("👥 Eat with friends", key="home_hang", on_click=go, args=("group",))
-    c2.button("🗓 Plan my week's lunches", key="home_plan", on_click=go, args=("plan",))
-    with st.expander("🛠 Demo controls (pretend it's a different time)"):
+    with st.expander("Try a different time of day (demo)"):
+        st.caption("See Campus Drop slots, cafe slow hours and late-night options at other times.")
+        if S.demo_hour is not None:
+            st.markdown(f"<span class='chip b'>Demo time: {clock_text(now())}</span>", unsafe_allow_html=True)
         hours = {"Now": None, "8 AM": 8, "1 PM": 13, "4 PM": 16, "9 PM": 21, "1 AM": 1}
         current = next((label for label, hour in hours.items() if hour == S.demo_hour), "Now")
         choice = st.radio("Time", list(hours), index=list(hours).index(current), horizontal=True,
@@ -487,6 +669,146 @@ def page_home():
             S.demo_hour = hours[choice]
             al.log("demo_time", choice)
             st.rerun()
+
+
+def drop_result_card(r, rt, slot_label):
+    d = DISHES[r["dish_id"]]
+    rest = RESTAURANTS[d["rest"]]
+    portion = f" · {r['portion']} portion" if d.get("half") else ""
+    saved = r["regular"] - rt["total"]
+    with st.container(border=True):
+        st.markdown(f"<div class='dish'>{veg_dot(d)}{d['name']}</div>"
+                    f"<div class='sub'>{rest['name']} · {rest['dist']} km{portion}</div>"
+                    f"<div class='sub'>Rating {d['rating']} / 5 from {d['n']} students</div>",
+                    unsafe_allow_html=True)
+        st.markdown(f"<span class='price'>{rupees(rt['total'])}</span> <span class='small'>all-in</span><br>"
+                    f"<span class='sub'>Campus Drop · {rt['note'] or slot_label}</span>", unsafe_allow_html=True)
+        if saved > 0:
+            st.markdown(f"<span class='save'>Saves {rupees(saved)} vs regular delivery</span>", unsafe_allow_html=True)
+        with st.container(key=f"btns_drop_{r['dish_id']}"):
+            c1, c2 = st.columns(2)
+        c1.button("Details", key=f"drop_det_{r['dish_id']}", on_click=open_dish, args=(r["dish_id"], r["portion"]))
+        c2.button("Add", key=f"drop_add_{r['dish_id']}", type="secondary", on_click=add_to_cart,
+                  args=(r["dish_id"], r["portion"], "campus_drop", slot_label),
+                  help=f"Add {d['name']} for the {slot_label} drop.")
+
+
+def page_drop():
+    topbar()
+    navbar()
+    context_strip()
+    page_intro("Campus Drop", "Fixed-time batched delivery to a campus drop point.")
+    now_dt = now()
+
+    # A. Introduction card
+    with st.container(border=True):
+        st.markdown("Order once and collect at your hostel. Many orders, one rider, one fixed time, so it costs less.")
+        st.caption("Orders close 30 minutes before each drop slot.")
+        c1, c2, c3 = st.columns(3)
+        c1.markdown("**1. Pick a time slot**")
+        c2.markdown("**2. We batch the orders**")
+        c3.markdown(f"**3. Collect at {html.escape(S.drop_point)}**")
+
+    # B. Step 1 — Choose your drop point
+    st.markdown("#### Step 1 — Choose your drop point")
+    college_points = COLLEGE_DROP_POINTS.get(S.college, COLLEGE_DROP_POINTS["Other"])
+    if S.drop_point not in college_points:
+        S.drop_point = college_points[0]
+    S.drop_point = st.selectbox("Drop point", college_points,
+                                index=college_points.index(S.drop_point), key="drop_point_sel",
+                                help="Where the rider leaves your order at the fixed drop time.")
+    st.button("Change campus", key="drop_change_campus", type="secondary", on_click=go, args=("budget",),
+              help="Campus settings live on the Budget & settings page.")
+
+    # C. Step 2 — Choose a time
+    st.markdown("#### Step 2 — Choose a time")
+    slots = upcoming_slots(now_dt, 10, 4)
+    slot_map = {slot_text(l, s, now_dt): (l, s) for l, s in slots}
+    options = list(slot_map)
+    if S.drop_slot not in options:
+        S.drop_slot = options[0] if options else None
+
+    def slot_label_text(text):
+        label, slot_dt = slot_map[text]
+        day = "Today" if slot_dt.date() == now_dt.date() else "Tomorrow"
+        close_in = int((slot_dt - timedelta(minutes=30) - now_dt).total_seconds() // 60)
+        parts = [f"{label} · {day} {clock_text(slot_dt)}"]
+        parts.append("Order ahead for tomorrow" if day == "Tomorrow" else f"Orders close in {close_in} min")
+        if text == options[0]:
+            parts.append("Next drop")
+        return "  ·  ".join(parts)
+
+    if options:
+        choice = st.radio("Choose a time", options, index=options.index(S.drop_slot),
+                          key="drop_slot_radio", horizontal=True, format_func=slot_label_text,
+                          label_visibility="collapsed")
+        if choice != S.drop_slot:
+            S.drop_slot = choice
+            al.log("choose_drop_slot", choice)
+
+    # D. Step 3 — Choose food for this drop
+    st.markdown("#### Step 3 — Choose food for this drop")
+    if S.drop_slot and options:
+        label, slot_dt = slot_map[S.drop_slot]
+        slot_label = slot_text(label, slot_dt, now_dt)
+        filters = dict(budget=None, people=1, from_dt=slot_dt,
+                       to_dt=slot_dt + timedelta(minutes=1), distance=2.0, veg=False)
+        res, _, _ = search(filters, now_dt)
+        drop_rows = []
+        for r in res:
+            routes = routes_for(r["dish_id"], r["portion"], now_dt, slot_choice=slot_label)
+            rt = next(x for x in routes if x["key"] == "campus_drop")
+            if rt["available"]:
+                drop_rows.append((r, rt))
+        if drop_rows:
+            with st.container(key="drop_results_grid"):
+                for start in range(0, len(drop_rows), 2):
+                    columns = st.columns(2)
+                    for column, (r, rt) in zip(columns, drop_rows[start:start + 2]):
+                        with column:
+                            drop_result_card(r, rt, slot_label)
+        else:
+            st.info("Nothing fits this drop slot yet. Orders close 30 minutes before each slot.")
+            idx = options.index(S.drop_slot)
+            if st.button("Try the next slot", key="drop_try_next", type="primary",
+                         disabled=idx >= len(options) - 1):
+                S.drop_slot = options[min(idx + 1, len(options) - 1)]
+                st.rerun()
+    else:
+        st.info("No drop slots are available right now.")
+
+    # E. My scheduled drops
+    st.markdown("### My scheduled drops")
+    drop_orders = [o for o in S.orders if any(it.get("route") == "campus_drop" for it in o.get("items", []))]
+    drop_cart_items = [it for it in S.cart if it.get("route") == "campus_drop"]
+    if not drop_orders and not drop_cart_items:
+        st.info("Nothing scheduled yet. Choose a time slot above.")
+    for o in drop_orders:
+        with st.container(border=True):
+            cd_items = [it for it in o["items"] if it.get("route") == "campus_drop"]
+            slot_vals = sorted({it["slot"] for it in cd_items if it.get("slot")})
+            st.markdown(f"<div class='sub'>Pickup point: {html.escape(o.get('drop', S.drop_point))}</div>",
+                        unsafe_allow_html=True)
+            if slot_vals:
+                st.markdown(f"<div class='sub'>Drop time: {', '.join(slot_vals)}</div>", unsafe_allow_html=True)
+            for it in cd_items:
+                d = DISHES[it["dish_id"]]
+                st.markdown(f"- {d['name']} ({it['portion']})")
+            if o.get("code"):
+                st.markdown(f"**Pickup code:** {o['code']}")
+                st.caption("Give this code at the drop point to collect your order.")
+    for it in drop_cart_items:
+        with st.container(border=True):
+            d = DISHES[it["dish_id"]]
+            st.markdown(f"<div class='sub'>Pickup point: {html.escape(S.drop_point)}</div>", unsafe_allow_html=True)
+            if it.get("slot"):
+                st.markdown(f"<div class='sub'>Drop time: {it['slot']}</div>", unsafe_allow_html=True)
+            st.markdown(f"- {d['name']} ({it['portion']}) · in your cart")
+
+    # F. Go to cart
+    if drop_cart_items:
+        st.button("Go to cart", key="drop_go_cart", type="primary", on_click=go, args=("cart",),
+                  width="stretch")
 
 
 def result_card(r, prefix, show_budget=True, monthly_overage=None):
@@ -499,7 +821,7 @@ def result_card(r, prefix, show_budget=True, monthly_overage=None):
             portion += " (smaller serving)"
         st.markdown(f"<div class='dish'>{veg_dot(d)}{d['name']}</div>"
                     f"<div class='sub'>{rest['name']} · {rest['dist']} km{portion}</div>"
-                    f"<div class='sub'>⭐ {d['rating']} from {d['n']} students · "
+                    f"<div class='sub'>Rating {{d['rating']}} / 5 from {{d['n']}} students · "
                     + " ".join(f"<span class='chip'>{t}</span>" for t in d["tags"][:2]) + "</div>",
                     unsafe_allow_html=True)
         saved = r["regular"] - b["total"]
@@ -516,7 +838,7 @@ def result_card(r, prefix, show_budget=True, monthly_overage=None):
         else:
             eta = f"ready in {b['eta']} min"
         st.markdown(f"<span class='price'>{rupees(b['total'])}</span> <span class='small'>all-in</span> {over} {monthly}<br>"
-                    f"<span class='sub'>{b['icon']} Cheapest: <b>{b['label']}</b> · {eta}</span><br>"
+                    f"<span class='sub'>Cheapest: <b>{{b['label']}}</b> · {{eta}}</span><br>"
                     + (f"<span class='save'>Saves {rupees(saved)} vs regular delivery</span>" if saved > 0 else ""),
                     unsafe_allow_html=True)
         with st.container(key=f"btns_{prefix}_{r['dish_id']}"):
@@ -595,6 +917,7 @@ def ensure_cart_pricing(item):
 def page_results():
     topbar()
     navbar()
+    context_strip()
     page_intro("Search results", "Compare food options and choose one that fits your time and per-person budget.")
     spent = month_spent()
     budget_used = show_used_budget_banner("results_budget_update_used")
@@ -612,7 +935,7 @@ def page_results():
     if filters["veg"]:
         chips.append("Veg only")
     st.markdown(" ".join(f"<span class='chip'>{c}</span>" for c in chips), unsafe_allow_html=True)
-    st.caption("Prices include all fees and taxes. 📦 Campus Drop = one rider brings many orders to a campus point at a fixed time.")
+    st.caption("Prices include all fees and taxes. Campus Drop = one rider brings many orders to a campus point at a fixed time.")
     only = st.toggle("Show only options within my budget", value=S.only_in_budget, key="tog_budget",
                      help="Hide results that cost more than your per-person search budget.")
     if only != S.only_in_budget:
@@ -643,14 +966,15 @@ def page_dish():
     rest = RESTAURANTS[d["rest"]]
     topbar()
     navbar()
+    context_strip()
     page_intro("Dish details", "Choose a portion and delivery route, then add the dish to your cart.")
-    st.button("← Back", key="dish_back", on_click=go,
+    st.button("Back", key="dish_back", icon=nav_icon("arrow_back"), on_click=go,
               args=("results" if S.search_filters else "home",), help="Return to the previous food list.")
-    st.markdown(f"### {veg_dot(d)}{d['name']}", unsafe_allow_html=True)
+    st.markdown(f"## {veg_dot(d)}{d['name']}", unsafe_allow_html=True)
     st.markdown(f"<div class='sub'>{rest['name']} · {rest['cuisine']} · {rest['dist']} km"
                 + (" · <span class='chip g'>Campus Price partner: in-store prices</span>" if rest["partner"] else "")
                 + "</div>", unsafe_allow_html=True)
-    st.markdown(f"⭐ **{d['rating']}** from {d['n']} verified students")
+    st.markdown(f"Rating {d['rating']} / 5 from {d['n']} verified students")
 
     if d.get("half"):
         portion = st.radio("Portion", ["Half", "Full"], index=0 if sel["portion"] == "Half" else 1, horizontal=True,
@@ -670,12 +994,12 @@ def page_dish():
     best = best_route(routes)
     labels, keys = [], []
     for rt in routes:
-        tag = " · 🏆 cheapest" if best and rt["key"] == best["key"] else ""
+        tag = " · cheapest" if best and rt["key"] == best["key"] else ""
         if rt["available"]:
             when = rt["note"].replace("Batched to your drop point at ", "") if rt["key"] == "campus_drop" else f"{rt['eta']} min"
-            labels.append(f"{rt['icon']} {rt['label']} — {rupees(rt['total'])} · {when}{tag}")
+            labels.append(f"{rt['label']} — {rupees(rt['total'])} · {when}{tag}")
         else:
-            labels.append(f"{rt['icon']} {rt['label']} — unavailable ({rt['reason']})")
+            labels.append(f"{rt['label']} — unavailable ({rt['reason']})")
         keys.append(rt["key"])
     default = keys.index(best["key"]) if best else 0
     choice = st.radio("Route", labels, index=default, key=f"route_{sel['dish_id']}_{portion}",
@@ -697,10 +1021,10 @@ def page_dish():
         go("cart")
         st.rerun()
 
-    st.markdown("##### 💬 What students say")
+    st.markdown("##### What students say")
     for nick, yr, text, tags in REVIEWS.get(sel["dish_id"], DEFAULT_REVIEWS):
         with st.container(border=True):
-            st.markdown(f"**Sample review** · **{nick}** <span class='small'>· {yr} · ✅ verified student</span><br>{text}<br>"
+            st.markdown(f"**Sample review** · **{nick}** <span class='small'>· {yr} · <span class='chip g'>Verified</span></span><br>{text}<br>"
                         + " ".join(f"<span class='chip'>{t}</span>" for t in tags), unsafe_allow_html=True)
     try:
         saved_reviews = al.reviews_for_dish(sel["dish_id"])
@@ -713,8 +1037,8 @@ def page_dish():
         review_label = "Your review" if is_own else "Student review"
         nickname = html.escape(review["nickname"])
         stars = review.get("stars")
-        rating_text = f" · {'⭐' * stars} ({stars}/5)" if stars is not None else ""
-        badge = (" <span class='small'>· ✅ verified student</span>" if review.get("verified")
+        rating_text = f" · Rating {stars} / 5" if stars is not None else ""
+        badge = (" <span class='small'>· <span class='chip g'>Verified</span></span>" if review.get("verified")
                  else " <span class='small'>· not verified</span>")
         with st.container(border=True):
             st.markdown(f"**{review_label}** · **{nickname}**{badge}{rating_text}", unsafe_allow_html=True)
@@ -726,10 +1050,40 @@ def page_dish():
 def page_cart():
     topbar()
     navbar()
+    context_strip()
     page_intro("Cart", "Check your items and fees, adjust quantities, then place your order.")
+    if any(it["route"] == "campus_drop" for it in S.cart):
+        college_points = COLLEGE_DROP_POINTS.get(S.college, COLLEGE_DROP_POINTS["Other"])
+        if S.drop_point not in college_points:
+            S.drop_point = college_points[0]
+        slots = upcoming_slots(now(), 10, 8)
+        slot_dt_by_label = {slot_text(l, s, now()): s for l, s in slots}
+        cd_slots = sorted({it["slot"] for it in S.cart if it.get("route") == "campus_drop" and it.get("slot")})
+        lines = []
+        for sl in cd_slots:
+            sdt = slot_dt_by_label.get(sl)
+            if sdt:
+                close_at = sdt - timedelta(minutes=30)
+                lines.append(
+                    f"<div class='sub'><b>{html.escape(sl)}</b> to <b>{html.escape(S.drop_point)}</b>"
+                    f" · Orders for this slot close at {clock_text(close_at)}</div>"
+                )
+            else:
+                lines.append(
+                    f"<div class='sub'><b>{html.escape(sl)}</b> to <b>{html.escape(S.drop_point)}</b></div>"
+                )
+        with st.container(border=True, key="delivery_summary"):
+            st.markdown("<div class='small'><b>Delivery summary</b></div>" + "".join(lines),
+                        unsafe_allow_html=True)
+            st.button("Change time", key="cart_change_time", type="secondary",
+                      on_click=go, args=("drop",), width="stretch")
     if not S.cart:
-        st.info("Your cart is empty. Go Home and choose Just me or With friends to find food.")
-        st.button("Find food", key="cart_empty_home", on_click=go, args=("home",), type="primary")
+        st.info("Your cart is empty. Choose food to order.")
+        c1, c2 = st.columns(2)
+        c1.button("Find food", key="cart_empty_home", on_click=go, args=("home",), type="primary",
+                  width="stretch")
+        c2.button("Browse Campus Drop", key="cart_empty_drop", on_click=go, args=("drop",), type="secondary",
+                  width="stretch")
         return
     for item in S.cart:
         ensure_cart_pricing(item)
@@ -740,8 +1094,8 @@ def page_cart():
         d = DISHES[it["dish_id"]]
         quantity = int(it.get("quantity", 1))
         with st.container(border=True):
-            route_label = {"campus_drop": "📦 Campus Drop", "pickup": "🚶 Pick up", "dine_in": "🪑 Dine in",
-                           "regular": "🛵 Regular delivery"}[it["route"]]
+            route_label = {"campus_drop": "Campus Drop", "pickup": "Pick up", "dine_in": "Dine in",
+                           "regular": "Regular delivery"}[it["route"]]
             st.markdown(f"<div class='dish'>{veg_dot(d)}{d['name']} <span class='small'>({it['portion']})</span></div>"
                         f"<div class='sub'>{RESTAURANTS[d['rest']]['name']} · {route_label}"
                         + (f" · {it['slot']}" if it["slot"] else "") + (f" · for {it['member']}" if it["member"] != "You" else "")
@@ -768,7 +1122,7 @@ def page_cart():
         college_points = COLLEGE_DROP_POINTS.get(S.college, COLLEGE_DROP_POINTS["Other"])
         if S.drop_point not in college_points:
             S.drop_point = college_points[0]
-        S.drop_point = st.selectbox("Campus Drop point", college_points,
+        S.drop_point = st.selectbox("Deliver to (hostel or campus point)", college_points,
                                     index=college_points.index(S.drop_point), key="dp_sel",
                                     help="Choose the campus point where your group will collect its order.")
     st.markdown(f"### Total {rupees(total)} <span class='small'>all-in, no surprises</span>", unsafe_allow_html=True)
@@ -799,6 +1153,7 @@ def place_order(total, reg, group=False, budget_total=None, drop_point=None, gro
                  group=group, group_mode=group_mode, venue=venue, fees=fee_totals)
     S.orders.append(order)
     S.last_order = order
+    S.features_seen.add("ordered")
     S.cart = []
     r = al._rec()
     S.feedback_required = not S.feedback_done
@@ -825,7 +1180,7 @@ def page_order_done():
         st.rerun()
         return
     topbar()
-    st.balloons()
+    st.success("Order placed (simulated).")
     page_intro("Order placed", "Your sample order is confirmed; no money was charged.")
     slots = sorted({it["slot"] for it in o["items"] if it["slot"] and it.get("route") == "campus_drop"})
     with st.container(border=True):
@@ -837,16 +1192,29 @@ def page_order_done():
                 dish_line += f" · for {it['member']}"
             st.markdown(dish_line)
         if o.get("group_mode") == "dine_out":
-            st.markdown(f"🪑 **Dine out together:** {o['venue']}. No delivery, platform, or packaging fees.")
+            st.markdown(f"**Dine out together:** {o['venue']}. No delivery, platform, or packaging fees.")
         if slots:
-            st.markdown(f"📦 **Campus Drop:** {', '.join(slots)} at **{o['drop']}**<br>Pickup code: **{o['code']}**",
-                        unsafe_allow_html=True)
-            st.caption("Campus Drop means many orders, one rider, delivered at a fixed time to a campus point.")
+            st.markdown("#### Campus Drop tracking")
+            c1, c2, c3, c4 = st.columns(4)
+            with c1:
+                st.markdown(":material/check_circle: **Order placed**")
+                st.caption("Confirmed — no money charged.")
+            with c2:
+                st.markdown(":material/circle: Batched with other orders")
+                st.caption("One rider, one fixed time.")
+            with c3:
+                st.markdown(":material/directions_car: On the way")
+                st.caption("Heading to your drop point.")
+            with c4:
+                st.markdown(f":material/location_on: Ready at {html.escape(o['drop'])}")
+                st.caption("Slot: " + ", ".join(slots))
+            st.markdown(f"<div class='pickup-code'>Pickup code: <b>{o['code']}</b></div>", unsafe_allow_html=True)
+            st.caption("Give this code at the drop point to collect your order.")
         if any(it["route"] == "pickup" for it in o["items"]):
             if o["group"]:
-                st.markdown("🚶 **Pick up from the listed restaurants.** No time slot is needed.")
+                st.markdown("**Pick up from the listed restaurants.** No time slot is needed.")
             else:
-                st.markdown("🚶 **Pick up:** we'll ping you when it's ready. No queue, no delivery fee.")
+                st.markdown("**Pick up:** we'll ping you when it's ready. No queue, no delivery fee.")
         if o.get("fees"):
             fee_breakdown(o["fees"])
         order_summary = f"Order total **{rupees(o['total'])}** (simulated)"
@@ -862,6 +1230,7 @@ def page_order_done():
 def page_dish_reviews():
     topbar()
     navbar()
+    context_strip()
     page_intro("Rate your order", "Dish reviews are optional. Rate each dish and leave a comment only if you like.")
     order = getattr(S, "last_order", None)
     if not order:
@@ -884,7 +1253,7 @@ def page_dish_reviews():
             review_keys[dish_id] = (rating_key, comment_key)
             st.markdown(f"#### {dish_name}")
             st.radio(f"Rate {dish_name} (1–5 stars)", [1, 2, 3, 4, 5], index=None, horizontal=True,
-                     format_func=lambda rating: f"{rating} ★", key=rating_key,
+                     format_func=lambda rating: f"{rating} / 5", key=rating_key,
                      help="Choose a rating from 1 to 5 stars. You can skip this dish.")
             st.text_area(f"Your review for {dish_name} (optional)", max_chars=500, key=comment_key,
                          help="Write an optional comment about this dish.")
@@ -907,6 +1276,7 @@ def page_dish_reviews():
             st.error(f"Could not save your review. Please try again. {error}")
         else:
             if saved_count:
+                S.features_seen.add("reviewed")
                 al.log("submit_dish_reviews", f"order={order['code']}, reviews={saved_count}")
             go("thanks")
             st.rerun()
@@ -916,17 +1286,18 @@ def page_dish_reviews():
 
 
 def page_group():
-    topbar("👥 Group food plans")
+    topbar("Group food plans")
     navbar()
+    context_strip()
     page_intro("Order with friends", "First choose whether you are dining out together or ordering separately.")
     g = S.group
     if not g or not g.get("order_mode"):
         st.info("How would your group like to eat?")
         c1, c2 = st.columns(2)
-        c1.button("🪑 Dine out together", key="group_mode_dine_out", on_click=choose_group_mode,
+        c1.button("Dine out together", key="group_mode_dine_out", icon=nav_icon("local_dining"), on_click=choose_group_mode,
                   args=("dine_out",), type="secondary",
                   help="Choose one restaurant, its available table time, and dishes from its menu.")
-        c2.button("🛵 Order separately", key="group_mode_separately", on_click=choose_group_mode,
+        c2.button("Order separately", key="group_mode_separately", icon=nav_icon("local_shipping"), on_click=choose_group_mode,
                   args=("order_separately",), type="secondary",
                   help="Choose pickup or one Campus Drop time for the group's dishes.")
         return
@@ -936,7 +1307,7 @@ def page_group():
     g.setdefault("name", "My group")
     prefs = g.get("search_filters")
     mode_name = "Dine out together" if g["order_mode"] == "dine_out" else "Order separately"
-    st.markdown(f"### {mode_name} · {g['name']}")
+    st.markdown(f"## {mode_name} · {g['name']}")
     st.markdown(" ".join(f"<span class='chip b'>{m}</span>" for m in g["members"]), unsafe_allow_html=True)
     if st.button("Change order type", key="group_change_mode"):
         g["order_mode"] = None
@@ -953,7 +1324,7 @@ def page_group():
         c1, c2 = st.columns([3, 2])
         friend = c1.text_input("Add friend", placeholder="Friend's name", label_visibility="collapsed",
                                help="Add a friend who will be sharing this order.")
-        add_friend = c2.form_submit_button("➕ Add", help="Add this person to the group.")
+        add_friend = c2.form_submit_button("Add", icon=nav_icon("add"), help="Add this person to the group.")
     if add_friend and friend.strip() and friend.strip() not in g["members"]:
         g["members"].append(friend.strip())
         al.log("add_friend", group_size=len(g["members"]))
@@ -1052,9 +1423,11 @@ def page_group():
                 window_ready = True
                 if fulfillment == "Campus Drop":
                     drop_points = COLLEGE_DROP_POINTS.get(S.college, COLLEGE_DROP_POINTS["Other"])
-                    drop_point = st.selectbox("Campus Drop point", drop_points, index=None,
-                                              placeholder="Choose a campus drop point", key="group_drop_point",
-                                              help="Choose a point for the rider to deliver the group order. Hostel points are included where available.")
+                    if S.drop_point not in drop_points:
+                        S.drop_point = drop_points[0]
+                    drop_point = st.selectbox("Deliver to (hostel or campus point)", drop_points,
+                                              index=drop_points.index(S.drop_point), key="group_drop_point",
+                                              help="Where the rider leaves the group order at the fixed drop time.")
                     slots = group_available_slots(current_time, from_dt, to_dt)
                     if not slots:
                         st.warning("No fixed Campus Drop slot fits this time window. Slots are scheduled only at meal times, and restaurants must be open before dispatch.")
@@ -1188,7 +1561,7 @@ def page_group():
     totals = group_order_totals(g["items"], billing_mode, bill_time, slot=selected_slot)
     shares = totals["shares"]
     payers = len(shares)
-    st.markdown("##### 🧾 Group bill and shares")
+    st.markdown("##### Group bill and shares")
     for member, row in totals["rows"].items():
         st.markdown(f"**{member}** · {', '.join(row['items'])}<br>"
                     f"<span class='price'>{rupees(shares[member])}</span> "
@@ -1223,7 +1596,7 @@ def page_group():
     c1, c2 = st.columns(2)
     if c1.button("Send UPI split requests", key="grp_split", help="Send simulated payment requests for each share."):
         al.log("send_split_requests", f"{payers} people", split_requests_sent=1)
-        st.toast("Split requests sent (simulated) 💸")
+        st.toast("Split requests sent (simulated)")
     if c2.button("Place group order", type="primary", key="grp_place",
                  help="Confirm the full group order.",
                  disabled=bool(overage and not group_order_anyway)):
@@ -1246,6 +1619,7 @@ def page_group():
 def page_budget():
     topbar()
     navbar()
+    context_strip()
     page_intro("Budget & settings", "Set your monthly food budget and see how much is left. You can change your campus at the bottom.")
     st.caption("All-in prices include all fees and taxes.")
     with st.form("budget_form", border=False):
@@ -1272,20 +1646,21 @@ def page_budget():
     for o in S.orders:
         order_spend = o.get("budget_total", 0 if o.get("group") else o["total"])
         st.markdown(f"- {rupees(order_spend)} · {len(o['items'])} item(s)" + (" · your group share" if o["group"] else ""))
-    with st.expander("⚙️ Change campus"):
+    with st.expander("Change campus"):
         campus_settings()
 
 
 def page_plan():
-    topbar("🗓 Weekly lunch plan via the 1 PM Campus Drop")
+    topbar("Weekly lunch plan via the 1 PM Campus Drop")
     navbar()
+    context_strip()
     page_intro("Weekly lunch plan", "Choose a budget and we will suggest up to five weekday lunches.")
     budget = st.number_input("Weekly lunch budget (₹)", min_value=30, value=800, step=50, key="weekly_budget",
                              help="Set the total amount for this five-day lunch plan.")
     veg = st.checkbox("Veg only", key="weekly_veg", help="Only include vegetarian dishes.")
     plan = week_plan(int(budget), now(), veg=veg)
     total = sum(x["total"] for x in plan)
-    st.markdown(f"### Your lunches this week · {rupees(total)} of {rupees(budget)}")
+    st.markdown(f"## Your lunches this week · {rupees(total)} of {rupees(budget)}")
     st.caption("Campus Drop means many orders, one rider, delivered at a fixed time to a campus point. "
                "All-in prices include all fees and taxes.")
     if not plan:
@@ -1294,14 +1669,14 @@ def page_plan():
         d = DISHES[x["dish_id"]]
         with st.container(border=True):
             st.markdown(f"**{x['day']}** · {veg_dot(d)}{d['name']} ({x['portion']})<br>"
-                        f"<span class='sub'>{RESTAURANTS[d['rest']]['name']} · ⭐ {d['rating']}</span> · "
+                        f"<span class='sub'>{RESTAURANTS[d['rest']]['name']} · Rating {d['rating']} / 5</span> · "
                         f"<span class='price'>{rupees(x['total'])}</span>", unsafe_allow_html=True)
     if total > budget:
         st.warning(f"The cheapest plan is {rupees(total - budget)} over your budget.")
     if st.button("Schedule all 5 lunches (simulated)", type="primary", key="plan_sched",
                  disabled=not plan, help="Schedule the suggested lunches for this demo."):
         al.log("schedule_week_plan", rupees(total), weekly_plan_used="yes")
-        st.toast("Lunches scheduled for 1 PM, Mon–Fri (simulated) 🗓")
+        st.toast("Lunches scheduled for 1 PM, Mon–Fri (simulated)")
 
 
 
@@ -1402,7 +1777,7 @@ def google_maps_url(place):
 def render_demo_map(centre):
     """Illustrative demo map: price pins, nearby list and sample menus (fictional data)."""
     st.markdown("### Demo map · sample restaurants")
-    st.markdown("<div class='banner'>📍 DEMO MAP · Restaurant names, menus, prices and distances here are fictional sample data. "
+    st.markdown("<div class='banner'>DEMO MAP · Restaurant names, menus, prices and distances here are fictional sample data. "
                 "Pins are illustrative placements around the selected campus, not verified addresses. Do not use them for navigation.</div>",
                 unsafe_allow_html=True)
     now_dt = now()
@@ -1487,6 +1862,7 @@ def distance_m(a, b):
 def page_map():
     topbar()
     navbar()
+    context_strip()
     page_intro("Food map", "Real food places around your campus. Tap a place for directions in Google Maps.")
 
     if S.college == "Other":
@@ -1524,7 +1900,7 @@ def page_map():
             title = html.escape(place["name"])
             details = html.escape(place["kind"] + (" · " + place["cuisine"] if place["cuisine"] else ""))
             popup = (f"<div style='font-family:Arial;min-width:180px;color:#171717'><b>{title}</b><br>"
-                     f"{details}<br><a href='{google_maps_url(place)}' target='_blank'>Directions in Google Maps ↗</a></div>")
+                     f"{details}<br><a href='{google_maps_url(place)}' target='_blank'>Directions in Google Maps</a></div>")
             folium.Marker((place["lat"], place["lon"]), tooltip=place["name"],
                           popup=folium.Popup(popup, max_width=280),
                           icon=folium.Icon(color="orange", icon="cutlery", prefix="fa")).add_to(map_obj)
@@ -1550,7 +1926,7 @@ def page_map():
                                 unsafe_allow_html=True)
                     st.caption(place["kind"] + (f" · {place['cuisine']}" if place["cuisine"] else "")
                                + (f" · {place['opening_hours']}" if place["opening_hours"] else ""))
-                    st.link_button("Directions ↗", google_maps_url(place), width="stretch",
+                    st.link_button("Directions", google_maps_url(place), width="stretch",
                                    key=f"real_place_directions_{i}")
             if shown < len(listed):
                 if st.button(f"Show more ({len(listed) - shown} left)", key="map_show_more"):
@@ -1560,7 +1936,7 @@ def page_map():
         st.caption("Source: OpenStreetMap contributors. Listings are community-maintained; verify hours and availability with the venue.")
 
     if real_places:
-        with st.expander("🍽️ Sample menus & student prices (demo data)"):
+        with st.expander("Sample menus & student prices (demo data)"):
             render_demo_map(centre)
     else:
         render_demo_map(centre)
@@ -1573,6 +1949,7 @@ def page_feedback():
         return
     topbar()
     navbar()
+    context_strip()
     page_intro("Feedback", "Answer each question to submit; you can leave the comment blank.")
     if S.feedback_required:
         st.info("Please submit this full form before continuing. Other navigation returns you here.")
@@ -1587,13 +1964,13 @@ def page_feedback():
         liked = st.multiselect("What did you like? (pick as many as you want)", FEATURES, key="fb_liked",
                                placeholder="Choose everything you liked")
         st.markdown("**Rate each part** (1 = not useful, 5 = very useful)")
-        set_limit_rating = st.radio("💰 Set your limit (budgets, all-in prices)", scale, index=None, horizontal=True,
+        set_limit_rating = st.radio("Set your limit (budgets, all-in prices)", scale, index=None, horizontal=True,
                                     key="fb_set_limit", help="Rate the budget and clear-pricing features.")
-        r2 = st.radio("⭐ Pick with confidence (student ratings, hangout tables)", scale, index=None, horizontal=True,
+        r2 = st.radio("Pick with confidence (student ratings, hangout tables)", scale, index=None, horizontal=True,
                       key="fb_pick", help="Rate student reviews and nearby table information.")
-        r3 = st.radio("🚶 Cheapest way (pickup, dine in, Campus Drop)", scale, index=None, horizontal=True,
+        r3 = st.radio("Cheapest way (pickup, dine in, Campus Drop)", scale, index=None, horizontal=True,
                       key="fb_cheapest", help="Rate the ways to get food.")
-        r4 = st.radio("👥 Better together (group orders, split bill)", scale, index=None, horizontal=True,
+        r4 = st.radio("Better together (group orders, split bill)", scale, index=None, horizontal=True,
                       key="fb_group", help="Rate group ordering and bill splitting.")
         rec = st.radio("Would you recommend it to friends?", ["Yes", "Maybe", "No"], index=None, horizontal=True,
                        key="fb_recommend", help="Choose whether you would recommend the app.")
@@ -1645,7 +2022,7 @@ def page_admin():
         st.caption("Set `admin_password` in Streamlit secrets. (Locally the default is `admin`.)")
         return
     store = al.get_store()
-    st.markdown(f"Storage: **{store.mode}**" + (f" · ⚠️ {store.error}" if store.error else ""))
+    st.markdown(f"Storage: **{{store.mode}}**" + (f" · {{store.error}}" if store.error else ""))
     df = store.read_all()
     st.metric("Users", len(df))
     if len(df):
@@ -1662,7 +2039,7 @@ def feedback_nudges():
     if S.feedback_done or S.feedback_required or S.page in ("login", "order_done", "feedback", "dish_reviews"):
         return
     with st.container(key="fbbar"):
-        st.button("⭐ Rate this idea · takes 30 sec", key="fbbar_btn", on_click=go, args=("feedback",))
+        st.button("Rate this idea · takes 30 sec", key="fbbar_btn", icon=nav_icon("feedback"), on_click=go, args=("feedback",))
 
 
 # ------------------------------------------------------------------ router
@@ -1692,7 +2069,8 @@ else:
     {"login": page_login, "verify": page_verify, "walkthrough": page_walkthrough, "home": page_home,
      "results": page_results, "dish": page_dish,
      "cart": page_cart, "order_done": page_order_done, "group": page_group, "budget": page_budget,
-     "hangout": page_group, "plan": page_plan, "feedback": page_feedback,
+     "hangout": page_group,      "drop": page_drop,
+     "plan": page_plan, "feedback": page_feedback,
      "dish_reviews": page_dish_reviews, "thanks": page_thanks, "map": page_map,
      }.get(S.page, page_home)()
     feedback_nudges()

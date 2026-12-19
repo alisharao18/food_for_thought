@@ -77,7 +77,7 @@ def routes_for(dish_id: str, portion: str, dt: datetime, qty: int = 1, slot_choi
                            total=food + delivery + platform + packaging + tax, note=note, slot=slot))
 
     # Regular Swiggy delivery (what students pay today) - used as the comparison baseline
-    add("regular", "Regular delivery", "🛵", open_now, "" if open_now else "Restaurant closed now",
+    add("regular", "Regular delivery", ":material/delivery_dining:", open_now, "" if open_now else "Restaurant closed now",
         d["prep"] + 15 + round(r["dist"] * 6), regular_food,
         30 + (15 if r["dist"] > 1.5 else 0), 12, 15)
 
@@ -88,13 +88,13 @@ def routes_for(dish_id: str, portion: str, dt: datetime, qty: int = 1, slot_choi
         if slot_choice:
             options = [s for s in options if slot_text(*s, dt) == slot_choice] or options
         slot = options[0] if options else None
-    add("campus_drop", "Campus Drop", "📦", slot is not None,
+    add("campus_drop", "Campus Drop", ":material/local_shipping:", slot is not None,
         "" if slot else ("Not on Campus Drop" if not r["campus_drop"] else "No slot while open"),
         int((slot[1] - dt).total_seconds() // 60) if slot else 999, student_food, 5, 5, 10,
         note=f"Batched to your drop point at {slot_text(*slot, dt)}" if slot else "", slot=slot)
 
     # Pickup: no delivery fee, in-store price at partners
-    add("pickup", "Pick up", "🚶", open_now and r["pickup"], "" if open_now else "Restaurant closed now",
+    add("pickup", "Pick up", ":material/directions_walk:", open_now and r["pickup"], "" if open_now else "Restaurant closed now",
         max(d["prep"], walk), student_food, 0, 3, 10,
         note=f"{walk} min walk · no delivery fee")
 
@@ -102,7 +102,7 @@ def routes_for(dish_id: str, portion: str, dt: datetime, qty: int = 1, slot_choi
     if r["dine_in"]:
         slow = r["type"] == "cafe" and in_slow_hours(r, dt)
         food = round(store * (1 - SLOW_HOUR_DISCOUNT)) if slow else store
-        add("dine_in", "Dine in", "🪑", open_now, "" if open_now else "Closed now", max(d["prep"], walk),
+        add("dine_in", "Dine in", ":material/chair:", open_now, "" if open_now else "Closed now", max(d["prep"], walk),
             food, 0, 0, 0, note="Student slow-hour price" if slow else f"{walk} min walk")
     return routes
 

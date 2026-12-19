@@ -5,23 +5,34 @@ A polished, mobile-first Streamlit prototype of **Swiggy Campus mode**, a studen
 Every tap and the feedback form are logged to a **Google Sheet, one row per user**. Dish reviews are public and
 saved separately, one review per row in the Sheet's `reviews` tab.
 
-> ⚠️ Student-made concept prototype, **not an official Swiggy product**. Restaurants, prices and reviews are fictional,
+> Student-made concept prototype, **not an official Swiggy product**. Restaurants, prices and reviews are fictional,
 > and no real orders or payments happen. The app shows this notice on the first screen.
 
 ## What's inside
 
 | Layer | In the prototype |
 |---|---|
-| First visit | After login and optional simulated student verification, a three-step **How it works** guide explains search, group/dine-out options, and monthly budgets. Use the **?** button to reopen it. |
-| Home | Start with **Just me** or **With friends**, see the monthly budget left, then search by budget and time. Demo-time controls are at the bottom. |
+| First visit | After login and optional simulated student verification, a short walkthrough tour explains search, group and dine-out options, monthly budgets and Campus Drop. Reopen it from Help. A checklist on Home invites you to try each headline feature. |
+| Home | Feature tiles open Campus Drop, Find food, Eat with friends, Food map and Weekly lunches. Start with Just me or With friends, see the monthly budget left, then search by budget and time. Demo-time controls are at the bottom. |
 | Search | Set a per-person budget, time window, distance and vegetarian filter; choose **With friends** to search for a group. The per-person amount applies only to that search. |
+| Campus Drop | Pick a fixed time slot and a campus drop point, then add food for that slot. Many orders share one rider and one delivery fee, so it costs less than regular delivery. Orders close 30 minutes before each slot, and you can order ahead for tomorrow. |
 | 1. Set your limit | Monthly food budget, optional amount already spent, all-in prices (fees included), and clear over-budget amounts |
 | 2. Pick with confidence | Student ratings and reviews, half or full portions, hangout tables with café slow-hour student prices |
 | 3. Cheapest way | For every dish: regular delivery vs **Campus Drop** (batched slot to a campus drop point) vs **pick up** vs **dine in**, with the cheapest highlighted and the savings shown |
 | 4. Better together | First choose **Dine out together** (one restaurant and table time, no delivery/platform/packaging fees) or **Order separately** (pickup with no slot, or Campus Drop with one shared slot and a required campus drop point). Only dishes available in the chosen time window are listed; fees are split fairly, and only your share counts toward your monthly budget. |
-| Light / dark mode | A **🌙 Dark mode** switch at the top of every screen (and on the sign-in page) swaps the whole app between dark and light themes. The Food Map's tile style follows the chosen theme by default. |
-| Navigation and help | Clear Home, Group, Budget, Cart and Feedback navigation. Inputs include help tooltips, and each screen starts with a title and a plain-language instruction. |
-| Feedback | After the first order, **Continue** opens the full required feedback form and other navigation returns to it until submission. Ratings and choices are required; the comment is optional. Optional per-dish reviews follow; the review form explains that the nickname and review are public. Reviews are shared across users and cached on dish pages for about 30 seconds. The sticky **"⭐ Rate this idea"** bar stays until feedback is submitted. Feedback is requested at most once per session. |
+| Light / dark mode | A **Dark mode** switch at the top of every screen (and on the sign-in page) swaps the whole app between dark and light themes. The Food Map's tile style follows the chosen theme by default. |
+| Navigation and help | A sticky navigation bar shows Home, Campus Drop, Friends, Map and Cart, with a More menu for Budget, Weekly plan, Feedback and How it works. A context strip shows your drop point, the next Campus Drop slot and budget left. Each screen opens with a title and a plain-language instruction, and inputs carry help tooltips. |
+| Feedback | After the first order, **Continue** opens the full required feedback form and other navigation returns to it until submission. Ratings and choices are required; the comment is optional. Optional per-dish reviews follow; the review form explains that the nickname and review are public. Reviews are shared across users and cached on dish pages for about 30 seconds. The sticky **"Rate this idea"** bar stays until feedback is submitted. Feedback is requested at most once per session. |
+
+## UI changes
+
+- **Type sizes:** every label is at least 12px and body or subtext is at least 13px, so nothing is hard to read on a phone.
+- **Focus rings:** buttons and inputs show a visible outline when reached by keyboard or tap.
+- **No colour alone:** every coloured chip and tag carries readable text, so meaning is not conveyed by colour only.
+- **Contrast:** muted and navigation-ink text meet WCAG AA against the background in both light and dark themes.
+- **Fonts:** one display font (Playfair Display) for headings and one body font (Manrope); no other type families are mixed in.
+- **Spacing:** sections use consistent spacing, each screen opens with a title and plain-language instruction, and there is one main heading style per page.
+- **Responsive:** checked at 390px, 768px and 1280px widths in light and dark themes so the nav bar, context strip and feedback bar do not stack awkwardly.
 
 "Campus Drop" means many orders, one rider, delivered at a fixed time to a campus point. **All-in** prices include all fees
 and taxes; a **half portion** is a smaller serving, and a **slow-hour price** is a lower price offered during quieter café hours.
@@ -34,7 +45,7 @@ café slow hours and late-night options.
 app.py                  # all screens
 logic.py                # pricing, routes, group availability and bills, monthly budget, weekly plan
 data.py                 # fictional restaurants, dishes, reviews, slots
-activity_log.py         # user activity and shared reviews → Google Sheet (or local files)
+activity_log.py         # user activity and shared reviews to Google Sheet (or local files)
 theme.py                # light and dark theme colours + all app CSS
 requirements.txt
 .streamlit/config.toml  # Swiggy-orange theme
@@ -64,9 +75,9 @@ Use **Update monthly budget** to change the limit at any time.
 ## Set up the Google Sheet log (about 10 minutes, one time)
 
 1. Go to <https://console.cloud.google.com/>, create a project (for example `swiggy-campus`).
-2. **APIs & Services → Library**: enable **Google Sheets API** and **Google Drive API**.
-3. **APIs & Services → Credentials → Create credentials → Service account**. Give it a name and click Done.
-4. Open the service account, go to **Keys → Add key → Create new key → JSON**. A `.json` file downloads.
+2. **APIs & Services > Library**: enable **Google Sheets API** and **Google Drive API**.
+3. **APIs & Services > Credentials > Create credentials > Service account**. Give it a name and click Done.
+4. Open the service account, go to **Keys > Add key > Create new key > JSON**. A `.json` file downloads.
 5. Create a new Google Sheet (any name). Click **Share** and add the service account's `client_email`
    (from the JSON) as an **Editor**.
 6. Keep the JSON file private and **never commit it to GitHub**.
@@ -77,14 +88,14 @@ the first time each store connects.
 ## Deploy on Streamlit Community Cloud
 
 1. Push this folder to a GitHub repo. `.gitignore` already keeps secrets and local logs out.
-2. Go to <https://share.streamlit.io> → **Create app** → pick the repo, branch, and `app.py`.
-3. **Advanced settings → Secrets**: paste the contents of `.streamlit/secrets.toml.example`, filled in:
+2. Go to <https://share.streamlit.io> > **Create app** > pick the repo, branch, and `app.py`.
+3. **Advanced settings > Secrets**: paste the contents of `.streamlit/secrets.toml.example`, filled in:
    - `admin_password`: anything you like
    - `[sheet] url`: your Google Sheet's URL
    - `[gcp_service_account]`: copy every field from the downloaded JSON
      (keep the `\n` line breaks inside `private_key` exactly as they are)
 4. Deploy, then share the app link in your class groups.
-5. Watch results live in the Google Sheet (**File → Download → Microsoft Excel** for an .xlsx file),
+5. Watch results live in the Google Sheet (**File > Download > Microsoft Excel** for an .xlsx file),
    or open `<your-app-url>/?admin=1` to view and download.
 
 ## What the log records (one row per user)
